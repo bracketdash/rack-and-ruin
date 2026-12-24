@@ -8,7 +8,7 @@
     <link rel="icon" href="https://bracketdash.github.io/hatchlings/images/egg.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/playset@^1.3/playset.css" />
     <link rel="stylesheet" href="https://bracketdash.github.io/hatchlings/plugs.css" />
-    <link rel="stylesheet" href="styles.css?v=d4cd9812" />
+    <link rel="stylesheet" href="styles.css?v=db383249" />
     <script>try { document.documentElement.dataset.psTheme = localStorage.getItem("ps-theme") || "auto"; } catch (e) { document.documentElement.dataset.psTheme = "auto"; }</script>
     <meta name="theme-color" content="#28343f" />
   </head>
@@ -28,6 +28,7 @@
             <ul>
               <li>You’re one person, so you do one thing at a time. Pitching, hurrying an order, haggling and meeting investors all take weeks of your time. Line up to three more and they’ll follow.</li>
               <li>Choose who to <b>Pitch</b>: training needs extra GPUs, chatbots extra RAM, and agents extra CPUs. You get two offers to pick from. Each says what it would cost to build. Being late costs money, and your reputation.</li>
+              <li>Everyone wants more GPUs every year, so the going rate keeps climbing. In time, bigger and bigger customers come to you without a pitch, and some pay extra to be built first.</li>
               <li><b>Haggle</b> for a good chance at 12% more. Chasing someone enormous takes months and might come to nothing, but it pays well.</li>
               <li>With a good reputation, offers come sooner and pay more, and chips cost less. A bad one does just the opposite. If yours is a lost cause, you can pay to rename the company and start fresh.</li>
             </ul>
@@ -87,6 +88,11 @@
               <p class="ps-hint" id="job-what"></p>
               <button type="button" class="ps-btn--primary ps-btn--block do" id="pitch"><b>Pitch</b><span id="pitch-what"></span></button>
               <button type="button" class="ps-btn--block do" id="giant"><b>Chase someone enormous</b><span id="giant-what"></span></button>
+            </div>
+            <div class="name" id="market" hidden>
+              <p><b>GPU rental price</b><span id="market-now"></span></p>
+              <svg viewBox="0 0 300 40" preserveAspectRatio="none" aria-hidden="true"><path id="market-line" /></svg>
+              <p class="ps-hint" id="market-what"></p>
             </div>
             <div class="name" id="rep">
               <p><b>Reputation</b><span id="rep-word"></span></p>
@@ -222,8 +228,8 @@
     </main>
     <script src="https://cdn.jsdelivr.net/npm/playset@^1.3/playset.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/playset@^1.3/plugins/utils/playset-utils.js"></script>
-    <script src="catalog.js?v=bb413ad8"></script>
-    <script src="company.js?v=3af76800"></script>
-    <script src="app.js?v=3e390802"></script>
+    <script src="catalog.js?v=f9b7d0ff"></script>
+    <script src="company.js?v=b7e93726"></script>
+    <script src="app.js?v=6af2c37e"></script>
   </body>
 </html>

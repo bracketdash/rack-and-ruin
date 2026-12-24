@@ -303,6 +303,34 @@ section("things that happen", () => {
   eq("lasts a month, and no more", R.have(s, "power"), power);
 });
 
+section("a market that grows", () => {
+  check("a GPU rents for about $1.50 an hour at first", Math.abs(R.hourly(0) - 1.5) < 0.1, R.hourly(0));
+  const rent = [0, 12, 24, 36, 48, 60, 72].map(R.hourly);
+  check("and more every year", rent.every((x, i) => !i || x > rent[i - 1]), rent);
+  eq("nobody comes to a beginner", R.pull(6), 0);
+  check("then more and more do", R.pull(24) > 0 && R.pull(48) > R.pull(24));
+  const at = (t) => { const s = rich(20, 1e4); s.t = t; return Array.from({ length: 60 }, () => R.caller(s)); };
+  const names = (t) => new Set(at(t).map((o) => o.name));
+  const [early, late] = [names(2), names(70)];
+  check("different people, later on", [...early].every((n) => !late.has(n)));
+  const mean = (t) => at(t).reduce((n, o) => n + o.price / R.rate(t), 0) / 60;
+  check("who pay more for what they get", mean(70) > mean(2) * 1.04, [mean(2), mean(70)]);
+  eq("nobody’s in a hurry early on", at(20).some((o) => o.first), false);
+  const s = rich(20, 1e4);
+  const o = { id: 77, name: "Hasty", job: "chat", mw: 5, price: 1, months: 24, due: 10, deposit: 0, first: { more: 0.2, due: 4 } };
+  s.desk = [o, { ...o, id: 78, first: undefined }];
+  eq("only if they’ve asked", R.sign(s, 78, true), false);
+  R.sign(s, 77, true);
+  const c = s.books[s.books.length - 1];
+  near("first in line pays more", c.price, 1.2);
+  near("for sooner", c.due, s.t + 4);
+  c.mw = 500;
+  pass(s, 4.2);
+  near("and is late at the usual price", c.price, 1);
+  const quick = rich(0, 1e4);
+  near("the soonest is the slowest part’s quickest way", R.soonest(quick, { ...o, mw: 1 }), 1);
+});
+
 section("a gentle start", () => {
   const s = R.found(4, true);
   const usual = R.found(4);

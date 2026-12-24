@@ -84,7 +84,7 @@
   const EXTRA = { training: "gpu", chat: "ram", agents: "cpu" };
   function offerCard(o) {
     const part = EXTRA[o.job];
-    return make(`<article class="offer"><div class="who"><b></b><span class="job">${icon(part)}Extra ${C.PARTS[part].short}</span></div><p class="pay"><span></span><span class="price"></span></p><p class="terms"></p><p class="needs"></p><div class="ps-row"><button type="button" class="ps-btn--primary ps-btn--sm" data-do="sign"></button><button type="button" class="ps-btn--sm" data-do="haggle">Haggle</button><button type="button" class="ps-btn--quiet ps-btn--sm" data-do="pass">Pass</button></div></article>`);
+    return make(`<article class="offer"><div class="who"><b></b><span class="job">${icon(part)}Extra ${C.PARTS[part].short}</span></div><p class="pay"><span></span><span class="price"></span></p><p class="terms"></p><p class="needs"></p><p class="rush"></p><div class="ps-row"><button type="button" class="ps-btn--primary ps-btn--sm" data-do="sign"></button><button type="button" class="ps-btn--sm" data-do="first"></button><button type="button" class="ps-btn--sm" data-do="haggle">Haggle</button><button type="button" class="ps-btn--quiet ps-btn--sm" data-do="pass">Pass</button></div></article>`);
   }
   function renderSell() {
     const s = S();
@@ -102,7 +102,16 @@
       set(el.querySelector("b"), o.name);
       cls(el, "is-big", o.big);
       set(el.querySelector(".pay > span"), `${mw(o.mw)} for ${money(o.mw * o.price)} a month`);
-      set(el.querySelector(".terms"), `For ${o.months} months. Build it within ${o.due}.`);
+      const f = o.first;
+      const rush = el.querySelector(".rush");
+      hide(rush, !f);
+      hide(el.querySelector("[data-do=first]"), !f);
+      if (f) {
+        const wait = R.soonest(s, o);
+        set(rush, `They’ll pay ${pct(f.more)} more to be built first, within ${f.due} months. ${wait > f.due ? "You couldn’t make it." : `You could do it in ${months(wait)}.`}`);
+        set(el.querySelector("[data-do=first]"), `First, for ${pct(f.more)} more`);
+      }
+      set(el.querySelector(".terms"), `${o.came ? "They came to you. " : ""}For ${o.months} months. Build it within ${o.due}.`);
       const a = R.afford(s, o);
       const cost = el.querySelector(".needs");
       set(cost, a.buy < 0.05 ? "You already have what it takes." : `Costs ${money(a.buy)} to build. ${{ yes: "You can afford it.", lease: "You’d have to lease some of it.", no: "That’s more than you have." }[a.can]}`);
@@ -172,6 +181,24 @@
   }
   $("todos").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { R.drop(S(), +b.closest("li").dataset.id); render(); } });
 
+  /* What GPUs rent for, so far. It only ever climbs, and it's why holding on pays. */
+  let priced = "";
+  function renderMarket() {
+    const s = S();
+    hide($("market"), !later(s, 1));
+    const now = R.hourly(s.t);
+    const key = `${s.past.length} ${now.toFixed(2)} ${s.up.volume}`;
+    if ($("market").hidden || key === priced) return;
+    priced = key;
+    const span = Math.max(12, s.t);
+    const from = R.hourly(0);
+    const y = (v) => 36 - ((v - from) / Math.max(0.3, now - from)) * 32;
+    $("market-line").setAttribute("d", Array.from({ length: 41 }, (_, i) => (s.t * i) / 40).map((t, i) => `${i ? "L" : "M"}${((t / span) * 298 + 1).toFixed(1)} ${y(R.hourly(t)).toFixed(1)}`).join(""));
+    set($("market-now"), `$${now.toFixed(2)} an hour`);
+    const up = now / R.hourly(Math.max(0, s.t - 12)) - 1;
+    set($("market-what"), `${up > 0.005 ? `Up ${pct(up)} in a year. ` : ""}${C.ERAS[R.era(s.t)].news ?? "Hardly anyone’s heard of you yet."}`);
+  }
+
   /* Your name, good or bad. */
   const WORDS = ["Awful", "Poor", "Fair", "Good", "Great"];
   function renderRep() {
@@ -197,6 +224,7 @@
     const id = +b.closest(".offer").dataset.id;
     const first = S().goals.sign === undefined;
     if (b.dataset.do === "sign") { if (R.sign(S(), id) && first) go("build"); }
+    else if (b.dataset.do === "first") R.sign(S(), id, true);
     else if (b.dataset.do === "haggle") R.plan(S(), "haggle", id);
     else R.pass(S(), id);
     render();
@@ -486,6 +514,8 @@
       case "aunt": return `Your aunt covered the bills with ${money(n.n)}. She says you look thin.`;
       case "quit": return `${n.name} got tired of waiting and left. Your reputation took a knock.`;
       case "deal": return `${n.name} put in ${money(n.n)} for ${pct(n.share)}.`;
+      case "came": return `${n.name} came to you, asking for ${mw(n.mw)}.`;
+      case "era": return C.ERAS[n.n].news;
       case "pitched": return "Two new offers.";
       case "raised": return "An investor has made an offer.";
       case "giant": return "Someone enormous said yes. The offer’s on your desk.";
@@ -511,7 +541,7 @@
     logged = key;
     if (first || !top || top.what === "arrived") return;
     say(tell(top));
-    if (["aunt", "missed", "quit", "ended", "goal", "deal", "listed", "results", "giant", "snub", "haggled", "firm", "raised"].includes(top.what) || top.after) { flash = tell(top); flashUntil = performance.now() + 4500; }
+    if (["came", "era", "aunt", "missed", "quit", "ended", "goal", "deal", "listed", "results", "giant", "snub", "haggled", "firm", "raised"].includes(top.what) || top.after) { flash = tell(top); flashUntil = performance.now() + (top.what === "era" ? 9000 : 4500); }
   }
   const say = (text) => set($("say"), text);
 
@@ -588,6 +618,7 @@
     set($("name"), s.name ?? "ChipBraid");
     renderTime();
     renderSell();
+    renderMarket();
     renderRep();
     renderBuild();
     renderMoney();
@@ -691,6 +722,8 @@
     { id: "grown", at: ".when", when: (s) => s.soft > 0 && s.soft < 1, name: "You know the ropes", text: "Your introductory prices are ending. Costs climb to normal over the next two years, and lenders will start to back you." },
     { id: "debt", at: "#to-spend", when: (s) => s.stage >= 3 && R.credit(s) > 0 && (s.soft > 0 || s.debt > 0), name: "Lenders like you", text: "To spend now counts what they’d lend. Owing money while you build is normal, and nobody gets big without it." },
     { id: "haggle", tab: "sell", at: ".offer [data-do=haggle]:not([hidden])", when: (s) => later(s, 5) && s.desk.some((o) => !o.firm), name: "Haggling", text: "A couple of weeks of your time, for a good chance at 12% more." },
+    { id: "came", tab: "sell", at: "#desk .offer", when: (s) => s.desk.some((o) => o.came), past: (s) => !s.desk.some((o) => o.came), name: "They’re calling you", text: "There aren’t enough GPUs to go around, so customers have started coming to you. They tend to pay more." },
+    { id: "first", tab: "sell", at: ".offer [data-do=first]:not([hidden])", when: (s) => s.desk.some((o) => o.first), past: (s) => !s.desk.some((o) => o.first), name: "Front of the line", text: "They’ll pay extra to be built first. If you’re late, the extra goes, so check how soon you could do it." },
     { id: "giant", tab: "sell", at: "#giant", when: (s) => (s.best ?? 0) >= R.GIANT, name: "Think bigger", text: "Chasing someone enormous takes months and might come to nothing. A good reputation helps." },
     { id: "score", at: ".stats .big", when: (s) => later(s, 2), name: "Keeping score", text: "Company value is the big number, and beside it is what your share is worth. Aim for a trillion." },
     { id: "owners", tab: "shares", at: "#woo", when: (s) => s.met, name: "Investors", text: "They swap cash for a slice of the company. Pick how much, and give them some of your time." },
@@ -711,7 +744,7 @@
   function renderTip() {
     const s = S();
     // A game from before there were tips already knows most of this.
-    app.tips ??= Object.fromEntries(TIPS.filter((t) => s.t > 1 && !["ahead", "big", "rep", "rename", "score", "owners", "float", "buyback", "time", "haggle", "giant", "grown", "debt", "covered"].includes(t.id) && t.when(s)).map((t) => [t.id, 1]));
+    app.tips ??= Object.fromEntries(TIPS.filter((t) => s.t > 1 && !["ahead", "big", "rep", "rename", "score", "owners", "float", "buyback", "time", "haggle", "giant", "grown", "debt", "covered", "came", "first"].includes(t.id) && t.when(s)).map((t) => [t.id, 1]));
     if (tip?.past?.(s)) read();
     const busy = s.over || shown !== "" || !app.set.tips;
     const next = busy ? null : tip ?? (performance.now() < quiet ? null : TIPS.find((t) => !app.tips[t.id] && t.when(s) && !t.past?.(s)) ?? null);
@@ -862,7 +895,7 @@
 
   function show() {
     R.wake(S());
-    drawn = logged = sizes = "";
+    drawn = logged = sizes = priced = "";
 
     shown = "?";
     app.qty = "need";

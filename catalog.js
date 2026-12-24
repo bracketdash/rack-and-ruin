@@ -45,11 +45,34 @@
   /** Hours nobody has a contract for are sold one at a time. */
   const SPOT = { uses: { power: 1, space: 1, gpu: 1, cpu: 1, ram: 1 }, price: 0.4 };
 
+  /* Who wants compute, by era: at first it's people you know and tiny startups, and in the end it's everyone. */
   const CUSTOMERS = {
-    training: ["Moonshot Mules", "Lab Coat Labs", "Big Weights", "Gradient & Sons", "Llama Farm", "Overfit Inc.", "Epoch Records", "Deep Endeavors"],
-    chat: ["Small Talk", "Chatterbox", "Dear Diary", "Parrot & Co.", "Ask Me Later", "Talkative", "Second Opinion", "Answer Barn"],
-    agents: ["Errand Boys", "Busybody", "Clockwork Clerks", "Do It For Me", "Paperclip Works", "Tireless", "Side Quest", "Intern in a Box"],
+    training: [
+      ["Your cousin’s thesis", "A garage in Ohio", "Two grad students", "The robotics club", "A guy named Dale", "Professor Emeritus"],
+      ["Moonshot Mules", "Lab Coat Labs", "Big Weights", "Gradient & Sons", "Llama Farm", "Overfit Inc.", "Epoch Records", "Deep Endeavors"],
+      ["Consolidated Drugs", "Amalgamated Motors", "General Generic", "Big Weather", "Universal Cement", "Intercontinental Soup"],
+      ["The Ministry of Models", "Four governments, jointly", "The Moon Program", "Everything Corp.", "The World Institute", "Planetary Holdings"],
+    ],
+    chat: [
+      ["Your dentist’s website", "The neighborhood group", "A bakery with questions", "Your aunt’s book club", "The local radio station", "A very lonely blog"],
+      ["Small Talk", "Chatterbox", "Dear Diary", "Parrot & Co.", "Ask Me Later", "Talkative", "Second Opinion", "Answer Barn"],
+      ["First National Hold Music", "MegaMart", "Transatlantic Air", "Colossal Insurance", "United Phone & Phone", "Burger Dynasty"],
+      ["A continent’s help desk", "Every bank at once", "The Postal Union", "Omni-Everything", "The Entire Internet", "Global Small Talk"],
+    ],
+    agents: [
+      ["The pizza place", "Your landlord’s nephew", "A one-person law firm", "The dog walkers’ guild", "A wedding planner", "Lou’s Used Printers"],
+      ["Errand Boys", "Busybody", "Clockwork Clerks", "Do It For Me", "Paperclip Works", "Tireless", "Side Quest", "Intern in a Box"],
+      ["Enormous Freight", "Grand Central Paperwork", "Standard Forms", "Middle Management Inc.", "Pan-Pacific Boxes", "Titan Accounting"],
+      ["The tax office", "A whole stock exchange", "The Department of Departments", "Total Logistics", "The Canal", "World Paperwork"],
+    ],
   };
+  /** When each era begins, in months, and what people notice. */
+  const ERAS = [
+    { at: 0 },
+    { at: 10, news: "Startups everywhere are looking for GPUs." },
+    { at: 30, news: "Big companies want in on AI, and they need GPUs." },
+    { at: 52, news: "The whole world wants compute, and there isn’t enough." },
+  ];
 
   /** Now and then someone enormous calls. Sales chiefs leave these to you. */
   const GIANTS = ["A phone company", "A search engine", "A small country", "A very large bookshop", "Hollywood", "The weather service", "Three banks in a trench coat", "A carmaker", "A bigger neocloud", "Somebody’s space program"];
@@ -207,5 +230,5 @@
     trillion: { name: "The trillion", what: "Be worth $1 trillion" },
   };
 
-  return { PARTS, OPTIONS, JOBS, SPOT, CUSTOMERS, GIANTS, INVESTORS, NAMES, STAFF, UPGRADES, LENDERS, EVENTS, GOALS };
+  return { PARTS, OPTIONS, JOBS, SPOT, CUSTOMERS, ERAS, GIANTS, INVESTORS, NAMES, STAFF, UPGRADES, LENDERS, EVENTS, GOALS };
 });

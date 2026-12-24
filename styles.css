@@ -224,6 +224,11 @@ h2:focus, .advice:focus { outline: none; }
 .tabs > .is-new { outline-offset: -2px; }
 
 @media (max-width: 919px) {
+  /* Offers come straight after pitching, with the price and your reputation below them. */
+  .panel[data-tab="sell"] .halves { display: flex; flex-direction: column; }
+  .panel[data-tab="sell"] .halves > div:first-child { display: contents; }
+  .panel[data-tab="sell"] .halves > div + div { order: 1; }
+  .panel[data-tab="sell"] :is(#market, #rep) { order: 2; }
   .halves > div + div > .sub:first-child, .halves > div + div > .name:first-child { margin-top: var(--ps-space-4); }
   .when { display: grid; gap: 0 14px; grid-template-columns: auto 1fr; }
   .when h2 { font-size: var(--ps-text-sm); line-height: 1.2; }
@@ -271,4 +276,9 @@ h2:focus, .advice:focus { outline: none; }
 .offer .needs.is-poor { color: var(--ps-warning-ink); }
 #free { align-items: center; display: flex; gap: 10px; min-height: 30px; }
 #free[hidden] { display: none; }
-@media (max-width: 350px) { .ps-header h1 { font-size: 17px; } }
+@media (max-width: 350px) { .ps-header h1 { font-size: 15px; } }
+.offer .rush { color: var(--ps-accent-ink); font-size: var(--ps-text-sm); margin: 0; }
+.offer .ps-row { flex-wrap: wrap; }
+#market svg { display: block; height: 40px; margin: 4px 0; width: 100%; }
+#market-line { fill: none; stroke: var(--ps-success); stroke-linejoin: round; stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+#market-now { font-variant-numeric: tabular-nums; font-weight: 600; }
