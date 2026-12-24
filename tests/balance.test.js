@@ -17,9 +17,11 @@ section("a steady founder", () => {
   check("nobody is fired", all.every((s) => !s.over));
   check("everyone is in deep within a year or two", all.every((s) => s.goals.deep < 24), all.map((s) => s.goals.deep));
   const net = (s, year) => s.past[year * 12 - 1][0] - s.past[year * 12 - 1][1];
-  check("deeper every year for four years", all.every((s) => [2, 3, 4].every((y) => net(s, y) < net(s, y - 1))), all.map((s) => [1, 2, 3, 4, 5, 6].map((y) => Math.round(net(s, y)))));
+  const years = all.map((s) => [1, 2, 3, 4, 5].map((y) => net(s, y)));
+  check("under water at the end of each of the first five years", years.every((y) => y.every((n) => n < 0)), years);
+  check("and at some point far deeper than after the first", years.every((y) => Math.min(...y) < 4 * y[0]), years);
   check("over $10 billion under at the worst", all.every((s) => s.deepest < -1e4), all.map((s) => s.deepest));
-  check("and out of the water in the end", all.every((s) => s.goals.dry > 72), all.map((s) => s.goals.dry));
+  check("and out of the water in the end", all.every((s) => s.goals.dry > 64), all.map((s) => s.goals.dry));
   const t = mid(all.map((s) => s.goals.trillion ?? 999));
   check("a trillion takes 75 to 110 months: about a quarter of an hour", t > 75 && t < 110, t);
 });

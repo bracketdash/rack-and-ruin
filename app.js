@@ -9,14 +9,14 @@
   const { money, mw } = R;
 
   const saved = Playset.store.read(KEY, {});
-  const app = { s: saved.s?.v === 1 ? saved.s : null, speed: [0, 1, 2, 3].includes(saved.speed) ? saved.speed : 1, qty: "need", tab: ["sell", "build", "money", "grow"].includes(saved.tab) ? saved.tab : "sell", best: saved.best ?? null, told: saved.told ?? 0, won: !!saved.won, tips: saved.tips ?? null, set: {} };
+  const app = { s: saved.s?.v === 1 ? saved.s : null, speed: [0, 1, 2, 3].includes(saved.speed) ? saved.speed : 1, qty: "need", tab: ["sell", "build", "money", "grow"].includes(saved.tab) ? saved.tab : "sell", best: saved.best ?? null, told: saved.told ?? 0, won: !!saved.won, tips: saved.tips ?? null, view: saved.view === "worth" ? "worth" : "net", job: C.JOBS[saved.job] ? saved.job : "chat", slice: R.SLICES.includes(saved.slice) ? saved.slice : 0.1, set: {} };
   const PREFS = {
     tips: { on: true, name: "Tips", what: "The first time something new turns up" },
     advice: { on: true, name: "What to do next", what: "The line at the top" },
     pause: { on: false, name: "Pause for decisions", what: "Time stops until you choose" },
     away: { on: false, name: "Come back paused", what: "When you open the game again" },
-    hold: { on: true, name: "Hold to pitch", what: "Keep the button down instead of tapping" },
-    pops: { on: true, name: "Little numbers", what: "The +1s when you pitch" },
+    free: { on: false, name: "Pause when you’re free", what: "Time stops when there’s nothing on your list" },
+    offers: { on: false, name: "Pause for new offers", what: "From customers and investors" },
   };
   for (const id in PREFS) app.set[id] = typeof saved.set?.[id] === "boolean" ? saved.set[id] : PREFS[id].on;
   if (app.set.away) app.speed = 0;
@@ -65,24 +65,46 @@
 
   /* ---------- selling ---------- */
 
+  const moved = (n) => (Math.abs(n) < 0.005 ? "flat" : `${n < 0 ? "down" : "up"} ${pct(n)}`);
+  const odds = (s, what) => `${Math.round(R.chance(s, what) * 100)}%`;
+  /** This many months after the first delivery. New things turn up a few at a time. */
+  const later = (s, n) => s.goals.live !== undefined && s.t >= s.goals.live + n;
+  const full = (s) => (s.todo.length >= R.PLANS ? "Your list is full" : undefined);
+  /** Haggling, for an offer from anyone. */
+  function haggle(s, el, o) {
+    const b = el.querySelector("[data-do=haggle]");
+    hide(b, !!o.firm);
+    if (o.firm) return;
+    const on = R.planned(s, "haggle", o.id);
+    set(b, on ? "On your list" : "Haggle");
+    off(b, !R.canDo(s, "haggle", o.id));
+    const label = `Haggle with ${o.name}: ${months(R.TASKS.haggle)}, ${odds(s, "haggle")} chance of 12% more`;
+    if (b.title !== label) { b.title = label; b.setAttribute("aria-label", on ? `Haggling with ${o.name} is on your list` : label); }
+  }
   const EXTRA = { training: "gpu", chat: "ram", agents: "cpu" };
   function offerCard(o) {
     const part = EXTRA[o.job];
-    return make(`<article class="offer"><div class="who"><b></b><span class="job">${icon(part)}Extra ${C.PARTS[part].short}</span></div><p class="pay"></p><p class="terms"></p><div class="ps-row ps-row--nowrap"><button type="button" class="ps-btn--primary ps-btn--sm" data-do="sign"></button><button type="button" class="ps-btn--quiet ps-btn--sm" data-do="pass">Pass</button><span class="price"></span></div></article>`);
+    return make(`<article class="offer"><div class="who"><b></b><span class="job">${icon(part)}Extra ${C.PARTS[part].short}</span></div><p class="pay"><span></span><span class="price"></span></p><p class="terms"></p><div class="ps-row"><button type="button" class="ps-btn--primary ps-btn--sm" data-do="sign"></button><button type="button" class="ps-btn--sm" data-do="haggle">Haggle</button><button type="button" class="ps-btn--quiet ps-btn--sm" data-do="pass">Pass</button></div></article>`);
   }
   function renderSell() {
     const s = S();
-    const full = s.desk.length >= R.DESK;
-    hide($("pitch"), waiting(s) && s.desk.length > 0);
-    set($("pitch-what"), full ? "Too many offers: talk up their prices" : "Find customers");
-    $("pitch-fill").style.transform = `scaleX(${full ? 1 : s.pitch})`;
+    const part = EXTRA[app.job];
+    const spare = R.have(s, part) + R.coming(s, part) - R.needed(s, part);
+    set($("job-what"), `They need extra ${C.PARTS[part].short}.${spare >= 1 ? ` You have ${mw(Math.floor(spare))} to spare.` : ""}`);
+    set($("pitch-what"), full(s) ?? `${months(R.takes(s, "pitch"))} of your time`);
+    off($("pitch"), !R.canDo(s, "pitch", app.job));
+    hide($("giant"), (s.best ?? 0) < R.GIANT);
+    set($("giant-what"), R.planned(s, "giant") ? "On your list" : s.t < (s.nextBig ?? 0) ? `Nobody’s taking calls for ${months(s.nextBig - s.t)}` : full(s) ?? `${months(R.takes(s, "giant"))}, ${odds(s, "giant")} chance`);
+    off($("giant"), !R.canDo(s, "giant", app.job));
     hide($("desk-h"), !s.desk.length);
     sync($("desk"), s.desk, offerCard, (el, o) => {
       const going = o.price / (R.rate(s.t) * C.JOBS[o.job].price * R.priceUp(s));
       set(el.querySelector("b"), o.name);
       cls(el, "is-big", o.big);
-      set(el.querySelector(".pay"), `${mw(o.mw)} for ${money(o.mw * o.price)} a month`);
-      set(el.querySelector(".terms"), `${o.months} months. Due in ${o.due}.`);
+      set(el.querySelector(".pay > span"), `${mw(o.mw)} for ${money(o.mw * o.price)} a month`);
+      set(el.querySelector(".terms"), `${o.months} months. Due in ${o.due}.${o.until - s.t < 1 ? " Leaving soon." : ""}`);
+      haggle(s, el, o);
+      hide(el.querySelector("[data-do=haggle]"), !!o.firm || !later(s, 5));
       const p = el.querySelector(".price");
       set(p, going > 1.06 ? "Pays well" : going < 0.95 ? "Pays little" : "");
       cls(p, "is-good", going > 1.06);
@@ -111,33 +133,36 @@
       el.querySelector(".track > i").style.transform = `scaleX(${c.left / c.months})`;
     });
   }
-  /* Held down, Pitch goes on by itself, about as fast as tapping. */
-  let holding = 0;
-  const letGo = () => { clearInterval(holding); holding = 0; };
-  $("pitch").addEventListener("pointerdown", (e) => {
-    letGo();
-    if (!app.set.hold || e.button) return;
-    const at = { clientX: e.clientX, detail: 1 };
-    const from = performance.now();
-    holding = setInterval(() => { if (document.querySelector("dialog[open]") || !$("pitch").offsetParent) letGo(); else if (performance.now() - from > 400) press(at); }, 220);
-  });
-  for (const x of ["pointerup", "pointercancel", "blur"]) addEventListener(x, letGo);
-  $("pitch").addEventListener("pointerleave", letGo);
-  $("pitch").addEventListener("contextmenu", (e) => { if (holding) e.preventDefault(); });
-  $("pitch").addEventListener("click", (e) => press(e));
-  function press(e) {
-    const s = S();
-    if (!s || s.over) return;
-    const n = s.desk.length;
-    R.click(s);
-    if (app.set.pops && !Playset.calm()) {
-      const dot = make(`<i class="pop" aria-hidden="true">${s.desk.length > n ? "An offer!" : s.up.demo ? "+2" : "+1"}</i>`);
-      const box = $("pitch").getBoundingClientRect();
-      dot.style.left = `${e.detail ? ((e.clientX - box.left) / box.width) * 100 : 50}%`;
-      if ($("pitch").querySelectorAll(".pop").length < 12) { $("pitch").append(dot); dot.addEventListener("animationend", () => dot.remove()); }
-    }
-    renderSell();
+  Playset.choice($("job"), { label: "Who to pitch", value: app.job, options: [{ id: "chat", name: "Chatbots" }, { id: "agents", name: "Agents" }, { id: "training", name: "Training" }], onPick: (id) => { app.job = id; save(); render(); } });
+  Playset.choice($("slice"), { label: "How much of the company to offer", value: app.slice, options: R.SLICES.map((n) => ({ id: n, name: `${n * 100}%` })), onPick: (id) => { app.slice = id; save(); render(); } });
+  $("pitch").addEventListener("click", () => { R.plan(S(), "pitch", app.job); render(); });
+  $("giant").addEventListener("click", () => { R.plan(S(), "giant", app.job); render(); });
+  $("woo").addEventListener("click", () => { R.plan(S(), "raise", app.slice); render(); });
+
+  /* What you're doing, and what's next. */
+  const MAKERS = { chat: "chatbot makers", agents: "agent makers", training: "AI labs" };
+  function doing(s, x) {
+    if (x.what === "pitch") return `Pitching ${MAKERS[x.on]}`;
+    if (x.what === "giant") return "Chasing someone enormous";
+    if (x.what === "raise") return "Pitching investors";
+    if (x.what === "hurry") { const o = s.orders.find((y) => y.id === x.on); return o ? `Hurrying ${C.PARTS[C.OPTIONS[o.opt].part].short}` : "Hurrying an order"; }
+    return `Haggling with ${[...s.desk, ...s.deals].find((y) => y.id === x.on)?.name ?? "someone"}`;
   }
+  function renderTime() {
+    const s = S();
+    hide($("free"), s.todo.length > 0);
+    sync($("todos"), s.todo, () => make('<li><span class="what"></span><span class="left"></span><button type="button" aria-label="">×</button><i class="track"><i></i></i></li>'), (el, x) => {
+      const now = x === s.todo[0];
+      cls(el, "is-now", now);
+      const what = doing(s, x);
+      set(el.querySelector(".what"), what);
+      set(el.querySelector(".left"), now ? months(x.left) : "");
+      const b = el.querySelector("button");
+      if (b.dataset.for !== what) { b.dataset.for = what; b.setAttribute("aria-label", `Cancel: ${what}`); }
+      el.querySelector(".track > i").style.transform = `scaleX(${1 - x.left / x.total})`;
+    });
+  }
+  $("todos").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { R.drop(S(), +b.closest("li").dataset.id); render(); } });
 
   /* Your name, good or bad. */
   const WORDS = ["Awful", "Poor", "Fair", "Good", "Great"];
@@ -147,13 +172,15 @@
     const pay = Math.round(Math.abs(R.favor(s) - 1) * 100);
     const word = WORDS[s.rep < 20 ? 0 : s.rep < 40 ? 1 : s.rep <= 60 ? 2 : s.rep <= 80 ? 3 : 4];
     set($("rep-word"), word);
+    hide($("rep"), !later(s, 10) && !(s.stage >= 4 && s.rep < 40));
+    hide($("rep-what"), pay < 2);
     cls($("rep"), "is-good", s.rep > 60);
     cls($("rep"), "is-poor", s.rep < 40);
     // The bar grows from the middle: right for good, left for bad.
     const bar = $("rep-scale").firstChild;
     bar.style.left = `${k < 0 ? s.rep : 50}%`;
     bar.style.width = `${Math.abs(k) * 50}%`;
-    set($("rep-what"), pay < 2 ? "Deliver on time to build a good one." : k > 0 ? `Offers come easier and pay ${pay}% more. Chips cost ${pay}% less.` : `Offers are harder to get and pay ${pay}% less. Chips cost ${pay}% more.`);
+    set($("rep-what"), pay < 2 ? "Deliver on time to build a good one." : k > 0 ? `Offers come sooner and pay ${pay}% more. Chips cost ${pay}% less.` : `Offers take longer and pay ${pay}% less. Chips cost ${pay}% more.`);
     hide($("rename-open"), s.over || s.rep >= 40);
   }
   $("desk").addEventListener("click", (e) => {
@@ -162,6 +189,7 @@
     const id = +b.closest(".offer").dataset.id;
     const first = waiting(S());
     if (b.dataset.do === "sign") { if (R.sign(S(), id) && first) go("build"); }
+    else if (b.dataset.do === "haggle") R.plan(S(), "haggle", id);
     else R.pass(S(), id);
     render();
   });
@@ -182,9 +210,8 @@
   }
   for (const part of R.PART_IDS) {
     const row = make(`<article class="part" data-part="${part}">
-      <div class="head">${icon(part)}<h3>${C.PARTS[part].name}</h3><span class="mood"></span><b class="flag"></b></div>
+      <div class="head">${icon(part)}<h3>${C.PARTS[part].name}</h3><span class="mood"></span><span class="count"></span><button type="button" class="ps-btn--sm flag"></button></div>
       <div class="gauge"><div class="bar"><i class="got"></i><i class="soon"></i><i class="mark"></i></div>
-      <p class="count"></p>
       <button type="button" class="ps-btn--sm hurry" hidden></button>
       <button type="button" class="ps-btn--sm back" hidden></button></div>
       <div class="ways">${Object.keys(C.OPTIONS).filter((id) => C.OPTIONS[id].part === part).map((id) => `<button type="button" class="way" data-opt="${id}"><span class="l1"><b>${C.OPTIONS[id].verb}</b><span class="c1"></span></span><span class="c2"></span></button>`).join("")}</div>
@@ -200,6 +227,8 @@
   function renderBuild() {
     const s = S();
     renderSizes();
+    const wants = (p) => app.qty !== "need" || R.short(s, p) > 0;
+    const now = picked && wants(picked) ? picked : R.PART_IDS.find((p) => R.short(s, p)) ?? (app.qty === "need" ? null : R.PART_IDS[0]);
     for (const row of $("parts").children) {
       const part = row.dataset.part;
       const need = R.needed(s, part);
@@ -212,9 +241,17 @@
       const mark = row.querySelector(".mark");
       hide(mark, !need);
       mark.style.left = `${(need / top) * 100}%`;
-      set(row.querySelector(".count"), need ? (have ? `${mw(have)} of ${mw(need)}` : "") : have ? mw(have) : "Not needed yet");
+      set(row.querySelector(".count"), short ? "" : need > have + 1e-6 ? "On the way" : need ? `${mw(have)} of ${mw(need)}` : have ? mw(have) : "");
+      // One part's choices at a time: the one you picked, or else the first you're short of.
+      const quiet = app.qty === "need" && !short;
+      const open = !quiet && part === now;
       const flag = row.querySelector(".flag");
-      set(flag, short ? `Need ${mw(short)}` : need > have + 1e-6 ? "On the way" : need ? "Enough" : "");
+      hide(flag, quiet || open);
+      set(flag, short ? `Need ${mw(short)}` : "Order more");
+      const label = `${C.PARTS[part].name}: ${flag.textContent}`;
+      if (flag.getAttribute("aria-label") !== label) flag.setAttribute("aria-label", label);
+      cls(row, "is-quiet", quiet);
+      cls(row, "is-open", open);
       cls(row, "is-short", short > 0);
       if (part === "ram") {
         const m = row.querySelector(".mood");
@@ -222,14 +259,11 @@
         cls(m, "is-good", s.ram < 0.8);
         cls(m, "is-poor", s.ram > 1.35);
       }
-      // Nothing to choose while there's enough.
-      const quiet = app.qty === "need" && !short;
-      hide(row.querySelector(".ways"), quiet);
-      if (!quiet) for (const b of row.querySelectorAll(".way")) {
+      hide(row.querySelector(".ways"), !open);
+      if (open) for (const b of row.querySelectorAll(".way")) {
         const id = b.dataset.opt;
-        const open = R.open(s, id);
-        hide(b, !open);
-        if (!open) continue;
+        hide(b, !R.open(s, id));
+        if (b.hidden) continue;
         const n = amount(s, id);
         const show = n || 1;
         const wait = R.waitOf(s, id);
@@ -241,10 +275,12 @@
       const hurry = row.querySelector(".hurry");
       hide(hurry, !orders.length || s.stage < 3);
       if (orders.length) {
-        const can = orders.find(R.canChase);
-        const o = can ?? orders[0];
-        set(hurry, `${can ? "Hurry: " : ""}${mw(o.n)} in ${months(o.left)}`);
-        off(hurry, !can);
+        // The slowest one there's still something to do about.
+        const o = orders.filter((x) => R.canChase(x) && !R.planned(s, "hurry", x.id)).pop();
+        const next = o ?? orders[0];
+        set(hurry, `${o ? "Hurry: " : ""}${mw(next.n)} in ${months(next.left)}`);
+        off(hurry, !o || !R.canDo(s, "hurry", o.id));
+        hurry.dataset.order = next.id;
       }
       const lease = leaseOf(part);
       const n = lease ? R.spareLease(s, lease) : 0;
@@ -254,8 +290,9 @@
     }
     hide($("all"), !s.up.buyer);
     if (s.up.buyer) {
-      const plan = R.plan(s);
+      const plan = R.shopping(s);
       const lack = R.PART_IDS.some((p) => R.short(s, p));
+      hide($("all"), !plan.length && !lack);
       set($("all-what"), plan.length ? money(plan.reduce((n, o) => n + o.cost, 0)) : lack ? "Not enough to spend" : "Nothing needed");
       off($("all"), s.over || !plan.length);
     }
@@ -264,9 +301,17 @@
   }
   const leaseOf = (part) => Object.keys(C.OPTIONS).find((id) => C.OPTIONS[id].part === part && C.OPTIONS[id].lease);
   let bought = 0;
+  let picked = null; // the part someone chose to look at
   $("parts").addEventListener("click", (e) => {
     const s = S();
     const way = e.target.closest(".way");
+    const flag = e.target.closest(".flag");
+    if (flag) {
+      picked = flag.closest(".part").dataset.part;
+      render();
+      flag.closest(".part").querySelector(".way:not([hidden]):not(:disabled)")?.focus({ preventScroll: true });
+      return;
+    }
     const back = e.target.closest(".back");
     const hurry = e.target.closest(".hurry");
     if (way) {
@@ -276,13 +321,11 @@
       const n = amount(s, way.dataset.opt);
       if (R.order(s, way.dataset.opt, n)) say(`Ordered ${mw(n)} of ${C.PARTS[C.OPTIONS[way.dataset.opt].part].short}.`);
       render();
-      if (!way.offsetParent) $("advice").focus({ preventScroll: true });
+      if (!way.offsetParent) ($("parts").querySelector(".is-open .way:not([hidden]):not(:disabled)") ?? $("advice")).focus({ preventScroll: true });
       return;
     }
     if (hurry) {
-      const part = hurry.closest(".part").dataset.part;
-      const o = s.orders.filter((x) => C.OPTIONS[x.opt].part === part && R.canChase(x)).sort((x, y) => x.left - y.left)[0];
-      if (o) R.chase(s, o.id);
+      R.plan(s, "hurry", +hurry.dataset.order);
     } else if (back) {
       const id = leaseOf(back.closest(".part").dataset.part);
       R.handBack(s, id, R.spareLease(s, id));
@@ -292,51 +335,113 @@
   $("all").addEventListener("click", () => { if (R.orderAll(S())) say("Ordered everything you can."); render(); });
   /* ---------- money ---------- */
 
-  $("bills").innerHTML = ["Customers pay", "Late fees", "Running costs", "Interest", "Company worth", "Your share"].map((x) => `<div><dt>${x}</dt><dd></dd></div>`).join("");
+  $("bills").innerHTML = ["Customers pay", "Late fees", "Running costs", "Interest", "Debt"].map((x) => `<div><dt>${x}</dt><dd></dd></div>`).join("");
   function renderMoney() {
     const s = S();
     const f = s.now;
     const rows = $("bills").querySelectorAll("dd");
-    [f.sales, -f.fines, -f.run, -f.interest].forEach((x, i) => { set(rows[i], money(x)); hide(rows[i].parentNode, i === 1 && !f.fines); });
-    set(rows[4], money(R.worth(s)));
-    set(rows[5], `${Math.round(s.stake * 100)}%`);
+    [f.sales, -f.fines, -f.run, -f.interest].forEach((x, i) => { set(rows[i], money(x)); hide(rows[i].parentNode, (i === 1 && !f.fines) || (i === 3 && !s.debt)); });
+    set(rows[4], money(s.debt));
+    hide(rows[4].parentNode, !s.debt);
+    hide($("terms"), !s.debt);
+    hide($("repay"), !s.debt);
     const r = Math.min(s.debt, Math.max(0, s.cash));
     set($("repay"), r > 0.05 ? `Pay back ${money(r)} of debt` : "Pay back debt");
     off($("repay"), s.over || r <= 0.05);
-    const sells = R.canSell(s);
-    set($("sell"), sells ? `Sell some shares for ${money(R.worth(s) * s.stake * 0.1)}` : "No more shares to sell safely");
-    off($("sell"), !sells);
     const l = R.lender(s);
     set($("terms"), `You borrow as you spend, at ${+(l.rate * 100).toFixed(1)}% a year.`);
+    renderOwners();
   }
   $("repay").addEventListener("click", () => { R.repay(S(), S().cash); render(); });
-  Playset.confirm($("sell"), { again: "Tap again to sell them", onConfirm: () => { R.sell(S()); render(); } });
 
-  /** Cash less debt, month by month, against the waterline. */
+  /* ---------- owners ---------- */
+
+  const pct = (n) => `${Math.round(Math.abs(n) * 100)}%`;
+  function renderOwners() {
+    const s = S();
+    // Investors turn up once you've had time to need them.
+    if (!s.met && s.stage >= 3 && (s.t >= s.goals.live + 7 || low(s))) s.met = true;
+    hide($("owners"), !s.met);
+    hide($("view"), !s.met);
+    const some = R.planned(s, "raise") ? "On your list" : s.deals.length >= R.TABLE ? "Answer the ones you have first" : s.stake * (1 - app.slice) < R.KEEP ? "You’d own too little to stay in charge" : full(s) ?? `${months(R.takes(s, "raise"))}, for cash worth about ${money(app.slice * R.worth(s))}`;
+    set($("woo-what"), some);
+    off($("woo"), !R.canDo(s, "raise", app.slice));
+    sync($("deals"), s.deals, () => make('<article class="offer"><div class="who"><b></b></div><p class="pay"><span></span><span class="price"></span></p><p class="terms"></p><div class="ps-row"><button type="button" class="ps-btn--primary ps-btn--sm" data-do="take">Take it</button><button type="button" class="ps-btn--sm" data-do="haggle">Haggle</button><button type="button" class="ps-btn--quiet ps-btn--sm" data-do="no">Pass</button></div></article>'), (el, d) => {
+      const can = R.canTake(s, d);
+      const now = d.pay / (d.share * R.worth(s)); // against what that slice is worth today
+      set(el.querySelector("b"), d.name);
+      haggle(s, el, d);
+      set(el.querySelector(".pay > span"), `${money(d.pay)} for ${pct(d.share)}`);
+      set(el.querySelector(".terms"), can ? `You’d own ${Math.round(s.stake * (1 - d.share) * 100)}%.` : "You’d own too little to stay in charge.");
+      off(el.querySelector("[data-do=take]"), !can);
+      const p = el.querySelector(".price");
+      set(p, now > 1.08 ? "Pays well" : now < 0.92 ? "Pays little" : "");
+      cls(p, "is-good", now > 1.08);
+      cls(p, "is-poor", now < 0.92);
+      if (!el.dataset.named) { el.dataset.named = 1; el.querySelector("[data-do=take]").setAttribute("aria-label", `Take it, from ${d.name}`); el.querySelector("[data-do=no]").setAttribute("aria-label", `Pass on ${d.name}`); }
+    });
+    sync($("bankers"), R.canList(s) ? [{ id: "float" }] : [], () => make('<article class="offer is-big"><div class="who"><b>Go public</b></div><p class="pay"></p><p class="terms">It only happens once. Wait, and it may be more.</p><div class="ps-row"><button type="button" class="ps-btn--primary ps-btn--sm">Hear the bankers out</button></div></article>'), (el) => set(el.querySelector(".pay"), `${money(R.listing(s))} for ${pct(R.FLOAT)}`));
+    const p = s.pub;
+    hide($("stock"), !p);
+    if (!p) return;
+    const price = R.share(s);
+    const since = price / p.open - 1;
+    const k = p.mood - 1;
+    set($("stock-price"), `$${price >= 1000 ? Math.round(price).toLocaleString("en-US") : price.toFixed(2)} ${since >= 0.005 ? "▲" : since <= -0.005 ? "▼" : ""} ${pct(since)}`);
+    cls($("stock"), "is-good", k > 0.1);
+    cls($("stock"), "is-poor", k < -0.1);
+    const bar = $("stock-scale").firstChild;
+    const w = Math.min(1, Math.abs(k) / (k > 0 ? 1 : 0.55)) * 50;
+    bar.style.left = `${k < 0 ? 50 - w : 50}%`;
+    bar.style.width = `${w}%`;
+    const more = R.trust(s) - 1;
+    set($("stock-what"), Math.abs(more) < 0.035 ? "A fair price. Lenders are calm." : more > 0 ? `High. Lenders offer ${pct(more)} more, but buying back is dear.` : `Low. Lenders offer ${pct(more)} less, but buying back is cheap.`);
+    const g = R.growth(s);
+    set($("stock-next"), `Results in ${months(Math.max(0.1, p.next - s.t))}: they expect sales up ${pct(p.hope)}. So far they’re ${moved(g)}.`);
+    set($("buyback"), s.stake / (1 - R.BACK) > R.MOST ? "You own as much as you can" : `Buy back 5% for ${money(R.backCost(s))}`);
+    off($("buyback"), !R.canBuyBack(s));
+  }
+  /** Under five months of money left. */
+  const low = (s) => s.now.profit < 0 && R.room(s) / -s.now.profit < 5;
+  $("deals").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-do]");
+    if (!b) return;
+    const id = +b.closest(".offer").dataset.id;
+    if (b.dataset.do === "take") R.take(S(), id);
+    else if (b.dataset.do === "haggle") R.plan(S(), "haggle", id);
+    else R.decline(S(), id);
+    render();
+  });
+  $("buyback").addEventListener("click", () => { if (R.buyBack(S())) say(`You own ${Math.round(S().stake * 100)}% now.`); render(); });
+
+  /** The chart: cash less debt against the waterline, or what the company is worth. */
   let drawn = "";
+  const viewEl = Playset.choice($("view"), { label: "Chart", value: app.view, options: [{ id: "net", name: "Cash and debt" }, { id: "worth", name: "Value" }], onPick: (id) => { app.view = id; drawn = ""; save(); render(); } });
   function renderSea() {
     const s = S();
-    const net = s.cash - s.debt;
-    const key = `${s.past.length} ${net.toPrecision(3)}`;
+    const value = app.view === "worth";
+    const net = value ? R.worth(s) : s.cash - s.debt;
+    const key = `${app.view} ${s.past.length} ${net.toPrecision(3)}`;
     if (key === drawn) return;
     drawn = key;
-    const all = [10, ...s.past.map((p) => p[0] - p[1]), net];
+    const all = value ? [12, ...s.past.map((p) => p[4]).filter(Number.isFinite), net] : [10, ...s.past.map((p) => p[0] - p[1]), net];
     const hi = Math.max(...all, 1);
-    const lo = Math.min(...all, -1);
+    const lo = value ? 0 : Math.min(...all, -1);
     const pad = (hi - lo) * 0.12;
-    const y = (v) => 6 + ((hi + pad - v) / (hi - lo + 2 * pad)) * 98;
+    const y = (v) => (value ? 104 - (v / hi) * 92 : 6 + ((hi + pad - v) / (hi - lo + 2 * pad)) * 98);
     const x = (i) => (i / Math.max(1, all.length - 1)) * 288 + 2;
     const line = all.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join("");
     const zero = y(0).toFixed(1);
-    $("sea-water").setAttribute("d", `M0 ${zero}H300V110H0z`);
+    cls($("sea"), "is-value", value);
+    $("sea-water").setAttribute("d", value ? "" : `M0 ${zero}H300V110H0z`);
     $("sea-under").setAttribute("d", `${line}L${x(all.length - 1)} ${zero}L${x(0)} ${zero}z`);
     $("sea-line").setAttribute("d", line);
     $("sea-top").setAttribute("d", `M0 ${zero}H300`);
     $("boat").style.left = `${x(all.length - 1) / 3}%`;
     $("boat").style.top = `${(y(net) / 110) * 100}%`;
     cls($("boat"), "is-dry", net >= 0);
-    cls($("depth"), "is-low", net < 0);
-    set($("depth"), net >= 0 ? `${money(net)} above water` : `${money(-net)} under water`);
+    cls($("depth"), "is-low", !value && net < 0);
+    set($("depth"), value ? `Worth ${money(net)}` : net >= 0 ? `${money(net)} above water` : `${money(-net)} under water`);
   }
 
   /* ---------- growing ---------- */
@@ -352,7 +457,7 @@
       set(el.querySelector(".cost"), full ? "All hired" : money(R.hireCost(s, id)));
       off(el, s.over || full || R.hireCost(s, id) > R.room(s));
     });
-    const ups = Object.keys(C.UPGRADES).filter((id) => !s.up[id] && (s.best ?? 0) >= C.UPGRADES[id].at).slice(0, 4).map((id) => ({ id }));
+    const ups = Object.keys(C.UPGRADES).filter((id) => !s.up[id] && (s.best ?? 0) >= C.UPGRADES[id].at).slice(0, 3).map((id) => ({ id }));
     sync($("upgrades"), ups, ({ id }) => shopRow(id, C.UPGRADES[id].name, C.UPGRADES[id].what), (el, { id }) => {
       set(el.querySelector(".cost"), money(C.UPGRADES[id].cost));
       off(el, s.over || C.UPGRADES[id].cost > R.room(s));
@@ -385,7 +490,15 @@
       case "ended": return `${n.name}’s contract ended, and they moved on.`;
       case "missed": return `You’re late for ${n.name}. Your reputation took a knock.`;
       case "quit": return `${n.name} got tired of waiting and left. Your reputation took a knock.`;
-      case "sold": return `You sold a tenth of your shares for ${money(n.n)}.`;
+      case "deal": return `${n.name} put in ${money(n.n)} for ${pct(n.share)}.`;
+      case "pitched": return "Two new offers.";
+      case "raised": return "An investor has made an offer.";
+      case "giant": return "Someone enormous said yes. The offer’s on your desk.";
+      case "snub": return "Someone enormous said no. Try again in a couple of months.";
+      case "haggled": return `${n.name} came up 12%.`;
+      case "firm": return `${n.name} won’t budge.`;
+      case "listed": return `You’re public, and ${money(n.n)} richer.`;
+      case "results": return `Sales are ${moved(n.grew)}. They expected ${pct(n.hope)}. The stock is ${moved(n.move)}.`;
       case "rescue": return `You ran out of money. Investors put in ${money(n.n)} and took a quarter of your shares.`;
       case "fired": return "The board thanked you for your service.";
       case "goal": return `${C.GOALS[n.id].name}! ${C.GOALS[n.id].what}.`;
@@ -403,7 +516,8 @@
     logged = key;
     if (first || !top || top.what === "arrived") return;
     say(tell(top));
-    if (["missed", "quit", "ended", "goal"].includes(top.what) || top.after) { flash = tell(top); flashUntil = performance.now() + 4500; }
+    if (app.set.offers && app.speed && ["pitched", "giant", "raised"].includes(top.what)) setTimeout(() => setSpeed(0));
+    if (["missed", "quit", "ended", "goal", "deal", "listed", "results", "giant", "snub", "haggled", "firm", "raised"].includes(top.what) || top.after) { flash = tell(top); flashUntil = performance.now() + 4500; }
   }
   const say = (text) => set($("say"), text);
 
@@ -422,23 +536,24 @@
   /** One line on what to do next, for anyone who's not sure. */
   function advice(s) {
     if (s.over) return "";
-    if (waiting(s)) return s.desk.length ? "Your old roommate needs computers for a chatbot. It’s a start." : "Tap Pitch until someone makes an offer.";
+    if (waiting(s)) return s.desk.length ? "Your old roommate needs computers for a chatbot. It’s a start." : "Pitch for a customer.";
     if (!app.speed) return "Paused. You can still sign and order.";
     const need = R.PART_IDS.filter((p) => R.short(s, p));
     if (s.goals.live === undefined) {
-      if (need.length) return need.length === 5 ? "Order one of each." : `${need.length} more to order.`;
-      return "It’s all on the way. Pitch for your next customer.";
+      if (need.length) return need.length === 5 ? "Five parts to order." : `${need.length} more to order.`;
+      return s.todo.length ? "It’s all on the way." : "It’s all on the way. Pitch for your next customer.";
     }
-    if (!s.books.length) return s.desk.length ? "Sign someone." : "Pitch for a customer.";
+    if (!s.books.length) return s.desk.length ? "Sign someone." : s.todo.length ? "Someone will bite soon." : "Pitch for a customer.";
     const months = s.now.profit < 0 ? R.room(s) / -s.now.profit : 99;
-    if (months < 4) return "You’re almost out of money. Sign someone, sell shares, or end some leases.";
+    if (months < 4) return "You’re almost out of money. Sign someone, pitch investors, or end some leases.";
     const late = s.books.filter((c) => c.due <= s.t && c.served < 0.995).length;
     if (need.length) return `${late ? "You’re late! " : ""}Build ${need.length === 5 ? "all five parts" : need.map((p) => C.PARTS[p].short).join(", ").replace(/, ([^,]*)$/, " and $1")} for your contracts.`;
     if (late) return "You’re late! Hurry your orders.";
+    if (!s.todo.length && !s.desk.length) return "You’re free. Pitch someone.";
     if (s.desk.some((o) => o.big)) return "Someone enormous has called. Can you build it in time?";
     if (s.own.gpuLease >= 1 && s.now.profit > 0 && R.wise(s, "gpuBuy") >= s.own.gpuLease) return "Leases are eating your profit. Under Build, choose Ahead and buy your own GPUs.";
     if (s.desk.length) return "You have what you need. Sign someone.";
-    return "You have what you need. Pitch for more.";
+    return "All good. Is it time to build ahead?";
   }
 
   /** The clock waits for the first contract, so there's time to look around. */
@@ -450,14 +565,17 @@
     set($("date"), R.date(s.t));
     // The game opens up as it goes: an offer, building, pitching, money, then hiring. It never closes again.
     const live = s.goals.live;
-    s.stage = Math.max(s.stage ?? 0, waiting(s) ? 0 : live !== undefined ? (s.t >= live + 1.5 ? 4 : 3) : s.t >= 3 || !R.PART_IDS.some((p) => R.short(s, p)) ? 2 : 1);
+    s.stage = Math.max(s.stage ?? 0, waiting(s) ? 0 : live !== undefined ? (s.t >= live + 3 ? 4 : 3) : s.t >= 3 || !R.PART_IDS.some((p) => R.short(s, p)) ? 2 : 1);
     if ($("game").dataset.stage !== String(s.stage)) $("game").dataset.stage = s.stage;
+    set($("s-worth"), money(R.worth(s)));
+    set($("s-stake"), `Your ${Math.round(s.stake * 100)}%`);
+    set($("s-mine"), money(R.fortune(s)));
     set($("s-room"), money(R.room(s)));
-    set($("s-debt"), money(s.debt));
     set($("s-profit"), (s.now.profit > 0 ? "+" : "") + money(s.now.profit));
     cls($("s-profit"), "is-good", s.now.profit > 0);
     cls($("s-profit"), "is-poor", s.now.profit < 0);
     set($("name"), s.name ?? "ChipBraid");
+    renderTime();
     renderSell();
     renderRep();
     renderBuild();
@@ -532,10 +650,10 @@
     const n = [
       s.desk.length,
       R.PART_IDS.filter((p) => R.short(s, p)).length,
-      0,
-      Object.keys(C.UPGRADES).filter((id) => !s.up[id] && (s.best ?? 0) >= C.UPGRADES[id].at).slice(0, 4).filter((id) => C.UPGRADES[id].cost <= room).length,
+      s.deals.length + (R.canList(s) ? 1 : 0),
+      Object.keys(C.UPGRADES).filter((id) => !s.up[id] && (s.best ?? 0) >= C.UPGRADES[id].at).slice(0, 3).filter((id) => C.UPGRADES[id].cost <= room).length,
     ];
-    const what = [["offer", "offers"], ["part short", "parts short"], ["", ""], ["upgrade you can afford", "upgrades you can afford"]];
+    const what = [["offer", "offers"], ["part short", "parts short"], ["offer from investors", "offers from investors"], ["upgrade you can afford", "upgrades you can afford"]];
     [...$("tabs").children].forEach((b, i) => {
       const badge = b.querySelector(".badge");
       hide(badge, !n[i]);
@@ -545,18 +663,25 @@
   /* ---------- tips ----------
      A line or two the first time each new thing turns up, and never again. */
   const TIPS = [
-    { id: "build", tab: "build", at: ".part.is-short .ways", when: (s) => s.stage >= 1, past: (s) => s.stage >= 2, name: "Build it", text: "Every contract needs all five parts. Leasing is cheap today. Buying is cheap every month after." },
-    { id: "pitch", tab: "sell", at: "#pitch", when: (s) => s.stage >= 2, past: (s) => s.desk.length || s.books.length > 1 || s.stage > 2, name: "Find more customers", text: "Your parts are on the way. Tap Pitch for the next offer, and sign what you can build in time." },
-    { id: "low", tab: "money", at: "#sell", when: (s) => s.stage >= 3 && s.now.profit < 0 && R.room(s) / -s.now.profit < 5, name: "Money’s running low", text: "Selling shares brings in cash. If you run out, investors save you and take a quarter of the company." },
+    { id: "build", tab: "build", at: ".part.is-short .ways", when: (s) => s.stage >= 1, past: (s) => s.stage >= 2, name: "Build it", text: "Every contract needs five parts. Leasing is cheap today. Buying is cheap every month after." },
+    { id: "pitch", tab: "sell", at: "#pitching", when: (s) => s.stage >= 2, past: (s) => s.todo.length > 0 || s.books.length > 1 || s.stage > 2, name: "Find more customers", text: "Pick who to pitch. It takes a few weeks of your time, and brings two offers." },
+    { id: "low", tab: "money", at: "#woo", when: (s) => s.met && low(s), name: "Money’s running low", text: "Pitch investors for some. If you run out, they save you and take a quarter of your shares." },
     { id: "money", tab: "money", at: ".sea", when: (s) => s.stage >= 3, name: "You’re live!", text: "Money’s coming in. The chart is your cash less your debt. Being under water for years is normal." },
     { id: "grow", tab: "grow", at: "#staff", when: (s) => s.stage >= 4, name: "Get some help", text: "Hire people and buy upgrades here. More turn up as you grow." },
+    { id: "time", at: "#time", when: (s) => s.todo.length > 0, name: "Your time", text: "You’re one person, so it’s one thing at a time. Line up to three more and they’ll follow." },
+    { id: "haggle", tab: "sell", at: ".offer [data-do=haggle]:not([hidden])", when: (s) => later(s, 5) && s.desk.some((o) => !o.firm), name: "Haggling", text: "A couple of weeks of your time, for a good chance at 12% more." },
+    { id: "giant", tab: "sell", at: "#giant", when: (s) => (s.best ?? 0) >= R.GIANT, name: "Think bigger", text: "Chasing someone enormous takes months and might come to nothing. A good reputation helps." },
+    { id: "score", at: ".stats .big", when: (s) => later(s, 2), name: "Keeping score", text: "Company value is the big number, and beside it is what your share is worth. Aim for a trillion." },
+    { id: "owners", tab: "money", at: "#woo", when: (s) => s.met, name: "Investors", text: "They swap cash for a slice of the company. Pick how much, and give them some of your time." },
+    { id: "float", tab: "money", at: "#bankers .offer", when: (s) => R.canList(s), past: (s) => !!s.pub, name: "Bankers have called", text: "You could go public. It’s a lot of cash at once, and then a stock price to look after." },
+    { id: "buyback", tab: "money", at: "#buyback", when: (s) => s.pub && s.pub.mood < 0.88 && R.canBuyBack(s), name: "The stock is low", text: "Lenders are nervous, but it’s a cheap time to buy some of your company back." },
     { id: "rename", tab: "sell", at: "#rename-open", when: (s) => s.stage >= 4 && s.rep < 30, name: "A bad name", text: "You can pay to rename the company. Everyone forgets, and your reputation starts over." },
-    { id: "rep", tab: "sell", at: "#rep", when: (s) => s.stage >= 4 && (Math.abs(s.rep - 50) > 8 || s.t > s.goals.live + 4), name: "Your reputation", text: "Deliver on time and offers get better and chips get cheaper. Miss a date and it’s the reverse." },
-    { id: "hurry", tab: "build", at: ".hurry:not([hidden])", when: (s) => s.stage >= 4 && s.orders.some(R.canChase), name: "Hurry", text: "Tap Hurry, up to three times, to get an order here sooner." },
-    { id: "jobs", tab: "sell", at: ".offer .job", when: (s) => s.stage >= 4 && s.desk.some((o) => o.job !== "chat"), name: "Customers differ", text: "The corner of an offer shows what it needs extra of: GPUs, CPUs or RAM." },
+    { id: "rep", tab: "sell", at: "#rep", when: (s) => !$("rep").hidden, name: "Your reputation", text: "Deliver on time and offers get better and chips get cheaper. Miss a date and it’s the reverse." },
+    { id: "hurry", tab: "build", at: ".hurry:not([hidden])", when: (s) => s.stage >= 4 && s.orders.some(R.canChase), name: "Hurry", text: "Two weeks of your time gets this here a lot sooner." },
+    { id: "jobs", tab: "sell", at: ".offer .job", when: (s) => later(s, 9) && s.desk.length > 0, name: "Customers differ", text: "This is what they need extra of. Pick customers who suit what you have." },
     { id: "back", tab: "build", at: ".back:not([hidden])", when: (s) => R.PART_IDS.some((p) => leaseOf(p) && R.spareLease(s, leaseOf(p)) > 0), name: "Spare leases", text: "You have more than you need. End a lease and you stop paying for it." },
     { id: "ahead", tab: "build", at: "#qty", when: (s) => (s.best ?? 0) >= 5, name: "Build ahead", text: "Need orders just enough. Ahead orders extra of your own, so slow, cheap things are ready in time." },
-    { id: "big", tab: "sell", at: ".offer.is-big", when: (s) => s.desk.some((o) => o.big), past: (s) => !s.desk.some((o) => o.big), name: "A giant calls", text: "It’s a lot to build, and it pays well. Passing is fine: another will call." },
+    { id: "big", tab: "sell", at: ".offer.is-big", when: (s) => s.desk.some((o) => o.big), past: (s) => !s.desk.some((o) => o.big), name: "A giant said yes", text: "It’s a lot to build, and it pays well. Passing is fine if you’re not ready." },
     { id: "auto", tab: "grow", at: "#autos", when: (s) => Object.keys(C.UPGRADES).some((id) => C.UPGRADES[id].auto && s.up[id]), name: "It runs itself", text: "Your new hire is at work. The switch under Grow turns that off." },
   ];
   let tip = null;
@@ -564,7 +689,7 @@
   function renderTip() {
     const s = S();
     // A game from before there were tips already knows most of this.
-    app.tips ??= Object.fromEntries(TIPS.filter((t) => s.t > 1 && !["ahead", "big", "rep", "rename"].includes(t.id) && t.when(s)).map((t) => [t.id, 1]));
+    app.tips ??= Object.fromEntries(TIPS.filter((t) => s.t > 1 && !["ahead", "big", "rep", "rename", "score", "owners", "float", "buyback", "time", "haggle", "giant"].includes(t.id) && t.when(s)).map((t) => [t.id, 1]));
     if (tip?.past?.(s)) read();
     const busy = s.over || shown !== "" || !app.set.tips;
     const next = busy ? null : tip ?? (performance.now() < quiet ? null : TIPS.find((t) => !app.tips[t.id] && t.when(s) && !t.past?.(s)) ?? null);
@@ -577,20 +702,57 @@
     if (tip) {
       set($("tip-name"), tip.name);
       set($("tip-text"), tip.text);
-      set($("tip-ok"), elsewhere() ? "Show me" : "Got it");
     }
     // Point at the thing itself, or at the tab it's under.
     const target = !tip ? null : elsewhere() ? $("tabs").children[Object.keys(TAB).indexOf(tip.tab)] : document.querySelector(tip.at);
     for (const x of document.querySelectorAll(".is-new")) if (x !== target) x.classList.remove("is-new");
     if (target) cls(target, "is-new", true);
+    if (tip) {
+      const seen = place(el, target);
+      set($("tip-ok"), elsewhere() || !seen ? "Show me" : "Got it");
+    }
   }
-  const elsewhere = () => tip.tab !== app.tab && $("tabs").checkVisibility();
-  function read() { app.tips[tip.id] = 1; tip = null; quiet = performance.now() + 5000; save(); }
+  const elsewhere = () => tip.tab && tip.tab !== app.tab && $("tabs").checkVisibility();
+  /** Float a tip beside what it's about, with a pointer. Says whether that's in sight; if it isn't, the tip waits at the nearest edge. */
+  function place(el, target) {
+    const gap = 12;
+    const edge = 8;
+    const box = el.getBoundingClientRect();
+    const t = target?.getBoundingClientRect();
+    const W = document.documentElement.clientWidth;
+    const inBar = !!target?.closest(".top, .tabs");
+    const top = inBar ? edge : Math.max(edge, $("game").querySelector(".top").getBoundingClientRect().bottom + 4);
+    const bottom = innerHeight - edge - ($("tabs").checkVisibility() ? $("tabs").offsetHeight : 0);
+    const keep = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    if (!t || !t.width || t.bottom < top + 10 || t.top > bottom - 10 + (inBar ? 80 : 0)) {
+      el.dataset.side = "";
+      el.style.left = `${keep(t?.width ? t.left : edge, edge, W - box.width - edge)}px`;
+      el.style.top = `${t && t.bottom < top + 10 ? top : bottom - box.height}px`;
+      return false;
+    }
+    const midX = t.left + t.width / 2;
+    const midY = keep(t.top + t.height / 2, top + 20, bottom - 20);
+    let side = "below";
+    if (W >= 920 && t.width < W / 2 && t.right + gap + box.width + edge <= W) side = "right";
+    else if (W >= 920 && t.width < W / 2 && t.left - gap - box.width >= edge) side = "left";
+    else if (t.bottom + gap + box.height > bottom && t.top - gap - box.height >= top) side = "above";
+    else if (t.bottom + gap + box.height > bottom) side = "over";
+    const x = side === "right" ? t.right + gap : side === "left" ? t.left - gap - box.width : keep(midX - box.width / 2, edge, W - box.width - edge);
+    const y = side === "right" || side === "left" ? keep(midY - box.height / 2, top, bottom - box.height) : side === "below" ? t.bottom + gap : side === "above" ? t.top - gap - box.height : bottom - box.height;
+    el.dataset.side = side;
+    el.style.left = `${x}px`;
+    el.style.top = `${y}px`;
+    el.style.setProperty("--at", `${side === "right" || side === "left" ? keep(midY - y, 14, box.height - 14) : keep(midX - x, 14, box.width - 14)}px`);
+    return true;
+  }
+  for (const x of ["scroll", "resize"]) addEventListener(x, () => { if (tip && S()) renderTip(); if (!$("nudge").hidden) place($("nudge"), $("speed")); }, { passive: true });
+  function read() { app.tips[tip.id] = 1; tip = null; quiet = performance.now() + 9000; save(); }
   $("tip-ok").addEventListener("click", () => {
     if (!tip) return;
-    if (elsewhere()) {
-      go(tip.tab);
+    if ($("tip-ok").textContent === "Show me") {
+      if (elsewhere()) go(tip.tab);
       document.querySelector(tip.at)?.scrollIntoView({ block: "center" });
+      renderTip();
     } else { read(); render(); }
   });
 
@@ -618,6 +780,15 @@
 
   /* ---------- settings, starting over, and a new name ---------- */
 
+  const floating = Playset.help($("float"));
+  $("bankers").addEventListener("click", (e) => {
+    if (!e.target.closest("button")) return;
+    const s = S();
+    set($("float-what"), `You get ${money(R.listing(s))} for ${pct(R.FLOAT)} of the company, and keep ${Math.round(s.stake * (1 - R.FLOAT) * 100)}%.`);
+    floating.open();
+  });
+  $("float-no").addEventListener("click", () => floating.close());
+  $("float-go").addEventListener("click", () => { floating.close(); R.list(S()); save(); render(); $("advice").focus({ preventScroll: true }); });
   const settings = Playset.help($("settings"), { opener: $("gear") });
   const sure = Playset.help($("sure"), { opener: $("gear") });
   const naming = Playset.help($("rename"));
@@ -668,6 +839,7 @@
   });
 
   function show() {
+    R.wake(S());
     drawn = logged = sizes = "";
     shown = "?";
     app.qty = "need";
@@ -680,8 +852,28 @@
 
   document.addEventListener("keydown", (e) => {
     if (!S() || e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]") || e.target.closest?.("input, summary")) return;
-    if (e.key === " " && !e.target.closest("button")) { e.preventDefault(); setSpeed(app.speed ? 0 : before); } else if (e.key.toLowerCase() === "p" && !e.repeat) $("pitch").click();
+    if (e.key === " " && !e.target.closest("button")) { e.preventDefault(); setSpeed(app.speed ? 0 : before); } else if (e.key.toLowerCase() === "p" && !e.repeat) { if ($("pitch").checkVisibility()) $("pitch").click(); }
   });
+
+  /** Why time isn't passing, if it isn't. */
+  function stopped(s) {
+    if (!app.speed) return "Nothing happens while you’re paused. Pick a speed to carry on.";
+    if (app.set.pause && s.event) return "Time’s waiting for your answer.";
+    if (app.set.free && s.stage >= 2 && !s.todo.length) return "Time’s waiting for you to find something to do.";
+    return "";
+  }
+  /* If it stays that way and nobody touches anything, say so beside the clock. */
+  let touched = performance.now();
+  function nudge(s) {
+    const why = !s || s.over || waiting(s) || tip || shown === "over" || document.hidden || document.querySelector("dialog[open]") ? "" : stopped(s);
+    if (!why || document.hidden) touched = performance.now();
+    const on = !!why && performance.now() - touched > 15000;
+    if (on === !$("nudge").hidden) return;
+    set($("nudge-text"), why);
+    hide($("nudge"), !on);
+    if (on) { place($("nudge"), $("speed")); say(why); }
+  }
+  for (const x of ["pointerdown", "keydown"]) addEventListener(x, () => { touched = performance.now(); hide($("nudge"), true); }, true);
 
   /* Time goes by only while someone's looking. */
   let last = 0;
@@ -692,8 +884,9 @@
     const gone = Math.min(0.3, (at - last) / 1000);
     last = at;
     const s = S();
+    nudge(s);
     if (!s || !app.speed || s.over || waiting(s) || document.hidden || document.querySelector("dialog[open]")) return;
-    if (app.set.pause && s.event) return;
+    if (stopped(s)) return;
     owed += (gone * app.speed) / MONTH;
     while (owed >= 0.01) {
       if (app.set.pause && s.event) { owed = 0; scrollTo(0, 0); break; } R.step(s, Math.min(owed, 0.05)); owed -= Math.min(owed, 0.05); }

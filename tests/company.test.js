@@ -18,16 +18,7 @@ const pass = (s, months, dt = 0.05) => { for (let i = 0; i < Math.round(months /
 section("selling", () => {
   const s = R.found(3);
   s.desk = [];
-  const need = R.pitches(s);
-  for (let i = 0; i < need - 1; i++) R.click(s);
-  eq("no offer yet", s.desk.length, 0);
-  R.click(s);
-  eq("the last pitch brings one", s.desk.length, 1);
-  for (let i = 0; i < 1000; i++) R.click(s);
-  eq("a desk holds four", s.desk.length, R.DESK);
-  const was = s.desk.map((o) => o.price / (1 + (o.up ?? 0)));
-  for (let i = 0; i < 1000; i++) R.click(s);
-  s.desk.forEach((o, i) => near(`with a full desk the price goes up 12%, and no more (${i})`, o.price, was[i] * 1.12));
+  for (let i = 0; i < 4; i++) R.put(s, R.newOffer(s));
   const cash = s.cash;
   const o = s.desk[0];
   o.deposit = 2;
@@ -40,6 +31,95 @@ section("selling", () => {
   pass(s, 8);
   eq("offers don’t wait forever", s.desk.length, 0);
 });
+
+section("your time", () => {
+  const s = rich(20, 100);
+  s.best = 20;
+  s.goals.live = 0;
+  eq("pitch, for a kind of customer", [R.plan(s, "pitch", "chat"), R.plan(s, "pitch", "nobody")], [true, false]);
+  R.plan(s, "pitch", "agents");
+  R.plan(s, "raise", 0.1);
+  eq("one meeting with investors at a time", R.plan(s, "raise", 0.05), false);
+  R.plan(s, "giant", "training");
+  eq("four things fit", [s.todo.length, R.plan(s, "pitch", "chat")], [4, false]);
+  pass(s, 1);
+  eq("nothing yet", s.desk.length, 0);
+  eq("and only the first is under way", s.todo.map((x) => x.left < x.total), [true, false, false, false]);
+  pass(s, 0.6);
+  eq("two offers, both of the kind you asked for", s.desk.map((o) => o.job), ["chat", "chat"]);
+  R.drop(s, s.todo[0].id);
+  eq("changing your mind", s.todo.map((x) => x.what), ["raise", "giant"]);
+  const o = s.desk[0];
+  R.drop(s, s.todo[0].id);
+  R.drop(s, s.todo[0].id);
+  const was = o.price;
+  R.plan(s, "haggle", o.id);
+  eq("no haggling twice at once", R.plan(s, "haggle", o.id), false);
+  pass(s, 0.45);
+  check("12% more, or not a penny", Math.abs(o.price - was * 1.12) < 1e-9 || o.price === was, [was, o.price]);
+  eq("and that’s their last word", R.plan(s, "haggle", o.id), false);
+  R.plan(s, "haggle", s.desk[1].id);
+  R.pass(s, s.desk[1].id);
+  pass(s, 0.05);
+  eq("no use haggling with someone who’s gone", s.todo.length, 0);
+  let yes = 0;
+  for (let seed = 1; seed <= 300; seed++) {
+    const g = rich(20);
+    Object.assign(g, { seed, best: 20 });
+    R.plan(g, "giant", "chat");
+    pass(g, 3.05);
+    if (g.desk.some((x) => x.big)) yes++;
+    if (seed === 1) eq("and not again straight away", R.canDo(g, "giant", "chat"), false);
+  }
+  check("someone enormous says yes about as often as it says", Math.abs(yes / 300 - 0.6) < 0.1, yes / 300);
+  eq("but not to a beginner", R.canDo(R.found(1), "giant", "chat"), false);
+  const full = rich(0);
+  for (let i = 0; i < 20; i++) R.put(full, R.newOffer(full));
+  eq("a desk holds six", full.desk.length, R.DESK);
+  check("the upgrade saves time", R.takes({ ...full, up: { demo: true } }, "pitch") < R.takes(full, "pitch"));
+});
+
+section("owning the company", () => {
+  const s = rich(100);
+  contract(s, { mw: 100, price: 1.5, months: 48, due: 0 });
+  pass(s, 0.05);
+  R.plan(s, "raise", 0.1);
+  pass(s, 1.6);
+  const d = s.deals[0];
+  const cash = s.cash;
+  eq("an investor’s offer, for the slice you named", d.share, 0.1);
+  check("near what it’s worth", d.pay > 0.05 * R.worth(s) && d.pay < 0.16 * R.worth(s), [d.pay, R.worth(s)]);
+  eq("take it", R.take(s, d.id), true);
+  near("cash in", s.cash, cash + d.pay);
+  near("and a smaller share", s.stake, 0.72);
+  s.stake = 0.26;
+  eq("you can’t sell yourself out of the job", R.canDo(s, "raise", 0.05), false);
+  s.stake = 0.8;
+  eq("too small to go public", R.canList(R.found(1)), false);
+  s.cash = 2e4;
+  const got = R.listing(s);
+  check("a lot of cash at once", got > 0.2 * R.worth(s), got);
+  R.list(s);
+  near("for a fifth", s.stake, 0.64);
+  near("at $20 a share", R.share(s), 20);
+  eq("only once", R.canList(s), false);
+  const at = (mood) => { s.pub.mood = mood; return [R.limit(s), R.backCost(s), R.worth(s)]; };
+  const [low, fair, high] = [0.6, 1, 1.4].map(at);
+  check("a high stock: easier to borrow, dearer to buy back", high[0] > fair[0] && high[1] > fair[1]);
+  check("a low one: the other way around", low[0] < fair[0] && low[1] < fair[1]);
+  near("and by just as much", high[0] - fair[0], fair[0] - low[0]);
+  at(1);
+  const price = R.share(s);
+  eq("buy some back", R.buyBack(s), true);
+  near("your share grows", s.stake, 0.64 / 0.95);
+  check("and the price holds up", R.share(s) > price * 0.98, [price, R.share(s)]);
+  for (let i = 0; i < 20; i++) R.buyBack(s);
+  check("but you never own more than you started with", s.stake <= 0.8 && s.stake > 0.75, s.stake);
+  const after = (sales) => { const x = JSON.parse(JSON.stringify(s)); Object.assign(x.pub, { mood: 1, hope: 0.2, sales, next: x.t }); R.step(x, 0.001); return x.pub.mood; };
+  check("beat what they expect and it rises", after(s.now.sales / 1.5) > 1.05, after(s.now.sales / 1.5));
+  check("fall short and it drops", after(s.now.sales * 1.1) < 0.95, after(s.now.sales * 1.1));
+});
+
 
 section("serving", () => {
   const s = rich(2);
@@ -93,10 +173,12 @@ section("buying", () => {
   eq("not here yet", [R.have(s, "gpu"), R.coming(s, "gpu")], [0, 2]);
   R.order(s, "gpuBuy", 1);
   eq("orders at the same moment travel together", s.orders.map((o) => o.n), [3]);
-  let hurried = 0;
-  while (R.chase(s, s.orders[0].id)) hurried++;
-  eq("hurrying helps three times", hurried, 3);
-  near("and cuts two fifths off", s.orders[0].left, 3 * 0.58);
+  const id = s.orders[0].id;
+  eq("hurry it, once", [R.plan(s, "hurry", id), R.plan(s, "hurry", id)], [true, false]);
+  const left = s.orders[0].left;
+  pass(s, 0.5);
+  near("two weeks later, two fifths of the wait is gone", s.orders[0].left, left - 0.5 - 0.4 * left);
+  eq("and that’s all they’ll do", R.canDo(s, "hurry", id), false);
   pass(s, 1.9);
   eq("it arrives", [R.have(s, "gpu"), s.orders.length], [3, 0]);
   eq("locked until you have the upgrade", R.order(s, "reactor", 1), false);
@@ -135,11 +217,6 @@ section("money", () => {
   f.up.credit = true;
   f.debt = 1200;
   near("private credit’s interest", R.flows(f).interest, 11);
-  const v = rich(0);
-  const worth = R.worth(v);
-  near("a tenth of 80% of the company", R.sell(v), worth * 0.08);
-  while (R.canSell(v)) R.sell(v);
-  check("you can’t sell yourself out of the job", v.stake > R.FIRED, v.stake);
 });
 
 section("running out", () => {
@@ -152,7 +229,7 @@ section("running out", () => {
   const t = s.t;
   pass(s, 1);
   eq("and then time stops", s.t, t);
-  eq("no more pitching", (R.click(s), s.desk.length), 0);
+  eq("no more pitching", R.plan(s, "pitch", "chat"), false);
 });
 
 section("the first contract", () => {
@@ -171,7 +248,7 @@ section("the first contract", () => {
 
 section("reputation", () => {
   const at = (rep) => { const s = rich(0, 100); s.rep = rep; return s; };
-  for (const [what, of] of [["what customers pay", R.favor], ["what chips cost", R.deal], ["how fast offers come", (s) => { R.click(s); return s.pitch * R.pitches(s); }]]) {
+  for (const [what, of] of [["what customers pay", R.favor], ["what chips cost", R.deal], ["how fast offers come", (s) => R.TASKS.pitch / R.takes(s, "pitch")]]) {
     const [bad, fair, good] = [10, 50, 90].map((rep) => of(at(rep)));
     near(`${what}: fair makes no difference`, fair, 1);
     near(`${what}: good helps as much as bad hurts`, good - fair, fair - bad);
@@ -206,6 +283,7 @@ section("things that happen", () => {
       contract(s, { mw: 10, months: 30 });
       R.step(s, 0.05);
       R.order(s, "gpuBuy", 2);
+      if (e.if && !e.if(s)) { s.debt = 1e5; s.pub = { mood: 1, hope: 0.2, sales: 1, next: 1e9, shares: 100, open: 20, was: 1, t: 0 }; }
       check(`${id} can happen`, !e.if || e.if(s));
       s.event = { id, until: s.t + 1, ...e.size(s, R.kit(s)) };
       const words = [e.title, e.text(s.event, R.kit(s)), e.choices[i].name, e.choices[i].tip(s.event, R.kit(s))].join(" ");
@@ -215,7 +293,7 @@ section("things that happen", () => {
     });
   }
   const s = rich(5);
-  s.event = { id: "bubble", until: 0.5 };
+  s.event = { id: "heat", until: 0.5 };
   pass(s, 1);
   eq("left alone, the last choice is made for you", s.event, null);
 });

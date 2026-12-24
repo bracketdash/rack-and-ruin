@@ -54,19 +54,25 @@
   /** Now and then someone enormous calls. Sales chiefs leave these to you. */
   const GIANTS = ["A phone company", "A search engine", "A small country", "A very large bookshop", "Hollywood", "The weather service", "Three banks in a trench coat", "A carmaker", "A bigger neocloud", "Somebody’s space program"];
 
+  /** People with money: the early ones, then the ones who come once you're worth a billion. */
+  const INVESTORS = [
+    ["Your dentist", "An uncle with a boat", "Three friends in vests", "A retired quarterback", "The couple from 4B", "Somebody’s trust fund", "A podcast host", "Your landlord"],
+    ["A sovereign fund that won’t say which", "The teachers’ pension", "A chipmaker you buy from", "Two billionaires, not speaking", "A bank with a harbor view", "A fund named after a tree", "An airline, for some reason", "The other sovereign fund"],
+  ];
+
   /** Names for a company that needs a new one: silly takes on the real thing. */
   const NAMES = ["SnoreWeave", "CoarseWeave", "Nebulous", "Lambada", "Robinson Cruise-O", "N-Scales", "Altogether AI", "RunPodcast", "Voltage Parking", "FluidSnack", "HyperStuck", "TensorWaves Hello", "Misapplied Digital", "Genesis Crowd", "Vast-ish", "CoreLeave", "Lamb, Duh", "Nebbish"];
 
   /** People you can keep hiring. Each costs more than the last. */
   const STAFF = {
-    sales: { name: "Salespeople", each: "Bring in offers while you do other things.", cost: 0.6, grow: 1.65, wage: 0.03, max: 20 },
-    crew: { name: "Site managers", each: "Orders arrive 5% sooner with each.", cost: 0.8, grow: 1.75, wage: 0.03, max: 15 },
-    engineers: { name: "Engineers", each: "New contracts pay 2% more with each.", cost: 1, grow: 1.75, wage: 0.05, max: 15 },
+    sales: { name: "Sales team", each: "Finds customers while you do other things.", cost: 1.2, grow: 4.5, wage: 0.09, max: 6 },
+    crew: { name: "Site crew", each: "Orders arrive 14% sooner with each.", cost: 1.6, grow: 5.4, wage: 0.09, max: 5 },
+    engineers: { name: "Engineering team", each: "New contracts pay 6% more with each.", cost: 2, grow: 5.4, wage: 0.15, max: 5 },
   };
 
   /* One-time upgrades. `at` is how many MW you have to be running before anyone takes you seriously. */
   const UPGRADES = {
-    demo: { name: "A demo that works", what: "Every pitch counts double.", cost: 1, at: 0 },
+    demo: { name: "A demo that works", what: "Pitches take a third less of your time.", cost: 1, at: 0 },
     buyer: { name: "Purchasing", what: "One button to order all you need.", cost: 2, at: 3 },
     credit: { name: "Private credit", what: "Borrow more, at 11% instead of 14%.", cost: 3, at: 6, lender: 1 },
     supply: { name: "Supply desk", what: "RAM at a steady price, if you can wait.", cost: 1.5, at: 9 },
@@ -100,13 +106,34 @@
   /* Things that happen. `if` looks at the state; `size` works out the amounts once; each choice says what it does
      in `tip`, and `do` does it. If you don't answer, the last choice is taken for you. */
   const EVENTS = {
-    pool: {
-      title: "The town would like a swimming pool",
-      text: () => "Your waste heat could warm it. The mayor has already ordered a towel.",
-      size: (s, k) => ({ pay: k.cash(0.4) }),
+    short: {
+      title: "A short seller has written 90 pages about you",
+      if: (s) => !!s.pub,
+      text: () => "Page 61 is just a photo of your parking lot.",
+      size: () => ({}),
       choices: [
-        { name: "Build it", tip: (e, k) => `Pay ${k.money(e.pay)}, and your name improves`, do: (s, e) => { s.cash -= e.pay; s.rep += 10; } },
-        { name: "Not our job", tip: () => "The town remembers", do: (s) => { s.rep -= 4; } },
+        { name: "Answer every page", tip: () => "The better your reputation, the better it goes", do: (s, e, k) => { const good = k.random() < s.rep / 100; s.pub.mood *= good ? 1.15 : 0.85; return good ? "People believed you. The stock is up 15%." : "People believed page 61. The stock is down 15%."; } },
+        { name: "Say nothing", tip: () => "The stock slips 6%", do: (s) => { s.pub.mood *= 0.94; } },
+      ],
+    },
+    meme: {
+      title: "You’re a meme stock",
+      if: (s) => !!s.pub,
+      text: () => "The internet has found you. There are rockets, and a song.",
+      size: () => ({}),
+      choices: [
+        { name: "Sing along", tip: () => "It could soar, or be very embarrassing", do: (s, e, k) => { const good = k.random() < 0.5; s.pub.mood *= good ? 1.35 : 0.8; return good ? "The song charted. The stock is up 35%." : "You can’t sing. The stock is down 20%."; } },
+        { name: "Stay serious", tip: () => "The stock edges up 4%", do: (s) => { s.pub.mood *= 1.04; } },
+      ],
+    },
+    call: {
+      title: "An analyst keeps asking about the debt",
+      if: (s) => !!s.pub && s.debt > s.cash,
+      text: () => "It’s the fourth time on this call. He has a follow-up.",
+      size: () => ({}),
+      choices: [
+        { name: "Promise more growth", tip: () => "The stock rises 10%, and so does what they expect", do: (s) => { s.pub.mood *= 1.1; s.pub.hope += 0.1; } },
+        { name: "Read the lawyer’s version", tip: () => "The stock slips 3%, and they expect less", do: (s) => { s.pub.mood *= 0.97; s.pub.hope = Math.max(0, s.pub.hope - 0.05); } },
       ],
     },
     rival: {
@@ -128,15 +155,6 @@
         { name: "Turn some off", tip: () => "A fifth of your power is off for a month", do: (s) => { s.cuts = { part: "power", by: 0.2, until: s.t + 1 }; } },
       ],
     },
-    bubble: {
-      title: "“Is AI a bubble?”",
-      text: () => "A reporter is in the lobby with that question and a photographer.",
-      size: () => ({}),
-      choices: [
-        { name: "Give a tour", tip: () => "Usually goes well. Not always", do: (s, e, k) => { const good = k.random() < 0.65; s.rep += good ? 9 : -7; return good ? "The story ran with a flattering photo of a cable tray." : "The story ran under “The Emperor’s New Servers”."; } },
-        { name: "Out the back door", tip: () => "Nothing changes", do: () => {} },
-      ],
-    },
     double: {
       title: "A happy customer wants more",
       if: (s) => s.books.some((c) => c.served > 0.99 && c.left > 6),
@@ -156,25 +174,6 @@
         { name: "Leave it", tip: () => "Nothing changes", do: () => {} },
       ],
     },
-    digger: {
-      title: "A digger found your fiber",
-      text: () => "It found it with the bucket. A fifth of your data centers can’t be reached.",
-      size: (s, k) => ({ pay: k.cash(0.3) }),
-      choices: [
-        { name: "Fix it tonight", tip: (e, k) => `Pay ${k.money(e.pay)} in overtime`, do: (s, e) => { s.cash -= e.pay; } },
-        { name: "Wait your turn", tip: () => "A fifth of your space is cut off for a month", do: (s) => { s.cuts = { part: "space", by: 0.2, until: s.t + 1 }; } },
-      ],
-    },
-    poach: {
-      title: "Someone is after your engineers",
-      if: (s) => s.staff.engineers > 0,
-      text: () => "The offer includes a chef and a second, smaller chef.",
-      size: (s, k) => ({ pay: k.cash(0.5) }),
-      choices: [
-        { name: "Match it", tip: (e, k) => `Pay ${k.money(e.pay)} in bonuses`, do: (s, e) => { s.cash -= e.pay; s.rep += 2; } },
-        { name: "Wish them well", tip: () => "One engineer leaves", do: (s) => { s.staff.engineers = Math.max(0, s.staff.engineers - 1); } },
-      ],
-    },
     queue: {
       title: "Everyone wants GPUs this month",
       if: (s) => s.orders.some((o) => o.opt === "gpuBuy" || o.opt === "gpuOwn"),
@@ -183,42 +182,6 @@
       choices: [
         { name: "Jump the line", tip: (e, k) => `Pay ${k.money(e.pay)}, and GPUs on order arrive now`, do: (s, e) => { s.cash -= e.pay; for (const o of s.orders) if (o.opt === "gpuBuy" || o.opt === "gpuOwn") o.left = 0.01; } },
         { name: "Wait politely", tip: () => "GPUs on order take a month longer", do: (s) => { for (const o of s.orders) if (o.opt === "gpuBuy" || o.opt === "gpuOwn") { o.left += 1; o.total += 1; } } },
-      ],
-    },
-    nephew: {
-      title: "An investor’s nephew needs an internship",
-      text: () => "He is “good with computers”. It says so on the card, which his uncle wrote.",
-      size: (s, k) => ({ pay: k.cash(0.5) }),
-      choices: [
-        { name: "Hire him", tip: () => "He might be good. He might unplug something", do: (s, e, k) => { if (k.random() < 0.5) { s.cash += e.pay; return "The nephew found a billing mistake. It was in your favor."; } s.cuts = { part: "cpu", by: 0.25, until: s.t + 1 }; return "The nephew needed an outlet. A quarter of your CPUs are off for a month."; } },
-        { name: "Hire anyone else", tip: () => "The uncle tells people", do: (s) => { s.rep -= 3; } },
-      ],
-    },
-    feud: {
-      title: "A rival CEO is posting about you",
-      text: () => "Eleven posts so far, and it’s only lunchtime.",
-      size: (s, k) => ({ pay: k.cash(0.25) }),
-      choices: [
-        { name: "Post back", tip: () => "The internet picks a side", do: (s, e, k) => { const good = k.random() < 0.5; s.rep += good ? 10 : -8; return good ? "You won the internet. Nobody knows what that’s worth." : "You lost the internet. Your lawyer has muted you."; } },
-        { name: "Buy lunch for the team", tip: (e, k) => `Pay ${k.money(e.pay)}. A photo of it does well`, do: (s, e) => { s.cash -= e.pay; s.rep += 4; } },
-      ],
-    },
-    crash: {
-      title: "A RAM maker is clearing its shelves",
-      text: () => "The price has fallen by half, and won’t stay there.",
-      size: () => ({}),
-      choices: [
-        { name: "Spread the word", tip: () => "Friends remember. RAM is cheap for a while", do: (s) => { s.ram = 0.55; s.ramTo = 0.6; s.rep += 2; } },
-        { name: "Keep it quiet", tip: () => "RAM is cheap for longer", do: (s) => { s.ram = 0.5; s.ramTo = 0.5; } },
-      ],
-    },
-    film: {
-      title: "A film crew wants your server room",
-      text: () => "It’s a thriller. The servers play the villain.",
-      size: (s, k) => ({ pay: k.cash(0.3) }),
-      choices: [
-        { name: "Action!", tip: (e, k) => `Get ${k.money(e.pay)}. The villain part hurts your name a little`, do: (s, e) => { s.cash += e.pay; s.rep -= 3; } },
-        { name: "No thank you", tip: () => "Customers like your discretion", do: (s) => { s.rep += 3; } },
       ],
     },
   };
@@ -232,10 +195,12 @@
     black: { name: "In the black", what: "Make money six months in a row" },
     hundred: { name: "A hundred megawatts", what: "Run 100 MW at once" },
     billion: { name: "Unicorn", what: "Be worth $1 billion" },
+    bell: { name: "Ring the bell", what: "Take the company public" },
     gigawatt: { name: "A gigawatt", what: "Run 1,000 MW at once" },
     dry: { name: "Dry land", what: "Have more cash than debt, after owing $100 million" },
+    rich: { name: "A hundred billion of your own", what: "Own $100 billion of the company" },
     trillion: { name: "The trillion", what: "Be worth $1 trillion" },
   };
 
-  return { PARTS, OPTIONS, JOBS, SPOT, CUSTOMERS, GIANTS, NAMES, STAFF, UPGRADES, LENDERS, EVENTS, GOALS };
+  return { PARTS, OPTIONS, JOBS, SPOT, CUSTOMERS, GIANTS, INVESTORS, NAMES, STAFF, UPGRADES, LENDERS, EVENTS, GOALS };
 });

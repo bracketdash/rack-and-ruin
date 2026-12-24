@@ -4,11 +4,11 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Rack and Ruin</title>
-    <meta name="description" content="A clicker about founding a neocloud: sell contracts for compute, borrow to buy the data centers, power, GPUs, CPUs and RAM to deliver them, and stay afloat until demand takes off." />
+    <meta name="description" content="A strategy game about founding a neocloud: sell contracts for compute, borrow to buy the data centers, power, GPUs, CPUs and RAM to deliver them, and stay afloat until demand takes off." />
     <link rel="icon" href="https://bracketdash.github.io/hatchlings/images/egg.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/playset@^1.3/playset.css" />
     <link rel="stylesheet" href="https://bracketdash.github.io/hatchlings/plugs.css" />
-    <link rel="stylesheet" href="styles.css?v=f19d7b22" />
+    <link rel="stylesheet" href="styles.css?v=152f1153" />
     <script>try { document.documentElement.dataset.psTheme = localStorage.getItem("ps-theme") || "auto"; } catch (e) { document.documentElement.dataset.psTheme = "auto"; }</script>
     <meta name="theme-color" content="#28343f" />
   </head>
@@ -25,22 +25,24 @@
             <p>It’s 2023. You run ChipBraid, which rents out computers for AI. You’ll be deep in debt for years. Hold on until demand takes off, and reach a trillion dollars.</p>
             <h3>Sell</h3>
             <ul>
-              <li>Tap <b>Pitch</b> to find customers, then sign the ones you can deliver in time. Being late costs money, and your reputation.</li>
-              <li>With a good reputation, offers come easier and pay more, and chips cost less. A bad one does just the opposite. If yours is a lost cause, you can pay to rename the company and start fresh.</li>
-              <li>Training needs extra GPUs, chatbots extra RAM, and agents extra CPUs.</li>
-              <li>Now and then someone enormous calls. It pays well, if you can build it.</li>
+              <li>You’re one person, so you do one thing at a time. Pitching, hurrying an order, haggling and meeting investors all take weeks of your time. Line up to three more and they’ll follow.</li>
+              <li>Choose who to <b>Pitch</b>: training needs extra GPUs, chatbots extra RAM, and agents extra CPUs. You get two offers to pick from. Being late costs money, and your reputation.</li>
+              <li><b>Haggle</b> for a good chance at 12% more. Chasing someone enormous takes months and might come to nothing, but it pays well.</li>
+              <li>With a good reputation, offers come sooner and pay more, and chips cost less. A bad one does just the opposite. If yours is a lost cause, you can pay to rename the company and start fresh.</li>
             </ul>
             <h3>Build</h3>
             <ul>
               <li>Every contract needs power, data centers, GPUs, CPUs and RAM, measured in megawatts (MW). If you’re short of one, the rest sit idle.</li>
               <li>Leasing is cheap today and dear every month. Buying and building are the other way around. Hand leases back when you can.</li>
               <li><b>Need</b> orders just enough. <b>Ahead</b> orders extra of your own, so slow, cheap things are ready in time.</li>
-              <li><b>Hurry</b> brings an order here sooner, up to three times.</li>
+              <li><b>Hurry</b> gets an order here a lot sooner, for two weeks of your time.</li>
             </ul>
             <h3>Money</h3>
             <ul>
               <li><b>To spend</b> is your cash and what lenders will still give you. They go by your contracts and equipment, so signing more lets you borrow more.</li>
-              <li>If it runs out, investors save you and take a quarter of your shares. Under 20%, you’re out.</li>
+              <li><b>Company value</b> is the score, along with what your own share of it is worth.</li>
+              <li>Pitch investors for cash in return for a slice of the company. If your money runs out they save you, but take a quarter of your shares. Under 20%, you’re out.</li>
+              <li>At $10 billion you can go public: a lot of cash at once, and then a stock price to look after.</li>
             </ul>
             <p>A month takes 10 seconds. Time stops when you pause, open this window or leave the page. The game saves itself. Keys: P pitches, Space pauses.</p>
           </ps-help>
@@ -57,31 +59,39 @@
             <div id="speed"></div>
           </div>
           <dl class="stats">
+            <div class="big"><dt>Company value</dt><dd id="s-worth"></dd></div>
+            <div class="big"><dt id="s-stake"></dt><dd id="s-mine"></dd></div>
             <div><dt>To spend</dt><dd id="s-room"></dd></div>
-            <div><dt>Debt</dt><dd id="s-debt"></dd></div>
             <div><dt>Each month</dt><dd id="s-profit"></dd></div>
           </dl>
+          <div class="time" id="time"><b class="ps-sr-only">Your time</b><p id="free">You’re free.</p><ol id="todos"></ol></div>
         </section>
         <div id="banner"></div>
         <p class="advice" id="advice" tabindex="-1"></p>
+        <aside class="tip" id="nudge" aria-label="Paused" hidden><div><p id="nudge-text"></p></div></aside>
         <aside class="tip" id="tip" aria-label="Tip" hidden><div><b id="tip-name"></b><p id="tip-text"></p></div><button type="button" class="ps-btn--primary ps-btn--sm" id="tip-ok"></button></aside>
         <div class="tabs" id="tabs"></div>
 
         <div class="cols">
           <section class="col sell" data-tab="sell" aria-labelledby="h-sell">
             <h2 class="ps-label" id="h-sell">Sell</h2>
-            <button type="button" class="pitch" id="pitch"><b>Pitch</b><span id="pitch-what"></span><i class="fill" id="pitch-fill"></i></button>
-            <div class="name" id="rep">
-              <p><b>Reputation</b><span id="rep-word"></span></p>
-              <i class="scale" id="rep-scale"><i></i></i>
-              <p class="ps-hint" id="rep-what"></p>
-              <button type="button" class="ps-btn--sm" id="rename-open">Rename the company</button>
+            <div class="pitching" id="pitching">
+              <div id="job"></div>
+              <p class="ps-hint" id="job-what"></p>
+              <button type="button" class="ps-btn--primary ps-btn--block do" id="pitch"><b>Pitch</b><span id="pitch-what"></span></button>
+              <button type="button" class="ps-btn--block do" id="giant"><b>Chase someone enormous</b><span id="giant-what"></span></button>
             </div>
             <h3 class="sub" id="desk-h">Offers</h3>
             <div class="desk" id="desk"></div>
             <h3 class="sub" id="todo-h">To deliver</h3>
             <div class="books" id="todo"></div>
             <details class="ps-details" id="running"><summary id="running-n"></summary><div class="books" id="books" tabindex="0" role="group" aria-label="Contracts running smoothly"></div></details>
+            <div class="name" id="rep">
+              <p><b>Reputation</b><span id="rep-word"></span></p>
+              <i class="scale" id="rep-scale"><i></i></i>
+              <p class="ps-hint" id="rep-what"></p>
+              <button type="button" class="ps-btn--sm" id="rename-open">Rename the company</button>
+            </div>
           </section>
 
           <section class="col build" data-tab="build" aria-labelledby="h-build">
@@ -94,15 +104,29 @@
           <div class="col side">
             <section data-tab="money" aria-labelledby="h-money">
               <h2 class="ps-label" id="h-money">Money</h2>
-              <figure class="sea">
+              <div id="view"></div>
+              <figure class="sea" id="sea">
                 <svg viewBox="0 0 300 110" preserveAspectRatio="none" aria-hidden="true"><path id="sea-water" /><path id="sea-under" /><path id="sea-line" /><path id="sea-top" /></svg>
                 <span class="boat" id="boat"></span>
                 <figcaption id="depth"></figcaption>
               </figure>
               <dl class="bills" id="bills"></dl>
               <button type="button" class="ps-btn--block" id="repay"></button>
-              <button type="button" class="ps-btn--block" id="sell"></button>
               <p class="ps-hint" id="terms"></p>
+              <div class="name" id="stock" hidden>
+                <p><b>Stock</b><span id="stock-price"></span></p>
+                <i class="scale" id="stock-scale"><i></i></i>
+                <p class="ps-hint" id="stock-what"></p>
+                <p class="ps-hint" id="stock-next"></p>
+                <button type="button" class="ps-btn--block" id="buyback"></button>
+              </div>
+              <div id="owners" hidden>
+                <h3 class="sub">Investors</h3>
+                <div class="desk" id="bankers"></div>
+                <div id="slice"></div>
+                <button type="button" class="ps-btn--block do" id="woo"><b>Pitch investors</b><span id="woo-what"></span></button>
+                <div class="desk" id="deals"></div>
+              </div>
             </section>
             <section data-tab="grow" aria-labelledby="h-grow">
               <h2 class="ps-label" id="h-grow">Grow</h2>
@@ -127,6 +151,17 @@
           <p id="sure-what"></p>
           <p>This can’t be undone.</p>
           <div class="ps-row"><button type="button" class="ps-btn--primary" id="stay">Keep playing</button><button type="button" class="ps-btn--danger" id="wipe">Start over</button></div>
+        </dialog>
+        <dialog id="float">
+          <h2>Go public?</h2>
+          <p id="float-what"></p>
+          <ul>
+            <li>Everyone gets an opinion of you, as a stock price.</li>
+            <li>Every three months they check how much your sales grew. Beat what they expect and the stock goes up. Fall short, or miss a big date, and it drops.</li>
+            <li>When it’s high, lenders offer more. When it’s low they offer less, but you can buy shares back cheaply.</li>
+          </ul>
+          <p>There’s no going back.</p>
+          <div class="ps-row"><button type="button" class="ps-btn--primary" id="float-go">Ring the bell</button><button type="button" id="float-no">Not yet</button></div>
         </dialog>
         <dialog id="rename">
           <h2>Rename the company</h2>
@@ -157,8 +192,8 @@
     </main>
     <script src="https://cdn.jsdelivr.net/npm/playset@^1.3/playset.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/playset@^1.3/plugins/utils/playset-utils.js"></script>
-    <script src="catalog.js?v=f10aa0f3"></script>
-    <script src="company.js?v=e185078a"></script>
-    <script src="app.js?v=906f2de6"></script>
+    <script src="catalog.js?v=1aeff400"></script>
+    <script src="company.js?v=6839e7fa"></script>
+    <script src="app.js?v=3e1c024e"></script>
   </body>
 </html>
