@@ -1,0 +1,9 @@
+{
+  "name": "rack-and-ruin",
+  "private": true,
+  "description": "A clicker about founding a neocloud: sell contracts for compute, borrow to buy the data centers, power, GPUs, CPUs and RAM to deliver them, and stay afloat until demand takes off.",
+  "scripts": {
+    "test": "node --test",
+    "stamp": "node tools/stamp.js"
+  }
+}

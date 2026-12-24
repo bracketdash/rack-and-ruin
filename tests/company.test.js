@@ -1,0 +1,204 @@
+// The rules: selling, buying, lending, who gets served, being late, running out of money.
+"use strict";
+const { check, eq, section, done } = require("./check.js").suite();
+const R = require("../company.js");
+const C = require("../catalog.js");
+const near = (name, a, b, by = 1e-6) => check(name, Math.abs(a - b) <= by * Math.max(1, Math.abs(b)), { a, b });
+/** A company with plenty of cash, and this many MW of everything. */
+function rich(n = 0, cash = 1e4) {
+  const s = R.found(5);
+  Object.assign(s, { cash, desk: [], nextEvent: 1e9 });
+  for (const id of ["solar", "buyout", "gpuBuy", "cpuBuy", "ramSpot"]) s.own[id] = n;
+  s.now = R.flows(s);
+  return s;
+}
+const contract = (s, o) => { s.desk.push({ id: s.next++, name: "Test", job: "training", mw: 1, price: 1, months: 12, due: 4, deposit: 0, until: 1e9, ...o }); R.sign(s, s.desk[s.desk.length - 1].id); return s.books[s.books.length - 1]; };
+const pass = (s, months, dt = 0.05) => { for (let i = 0; i < Math.round(months / dt); i++) R.step(s, dt); };
+
+section("selling", () => {
+  const s = R.found(3);
+  s.desk = [];
+  const need = R.pitches(s);
+  for (let i = 0; i < need - 1; i++) R.click(s);
+  eq("no offer yet", s.desk.length, 0);
+  R.click(s);
+  eq("the last pitch brings one", s.desk.length, 1);
+  for (let i = 0; i < 1000; i++) R.click(s);
+  eq("a desk holds four", s.desk.length, R.DESK);
+  const was = s.desk.map((o) => o.price / (1 + (o.up ?? 0)));
+  for (let i = 0; i < 1000; i++) R.click(s);
+  s.desk.forEach((o, i) => near(`with a full desk the price goes up 12%, and no more (${i})`, o.price, was[i] * 1.12));
+  const cash = s.cash;
+  const o = s.desk[0];
+  o.deposit = 2;
+  R.sign(s, o.id);
+  near("signing pays the deposit", s.cash - cash, 2 * o.mw * o.price);
+  eq("and moves it to the books", [s.desk.length, s.books.length], [3, 1]);
+  eq("you can’t sign it twice", R.sign(s, o.id), false);
+  R.pass(s, s.desk[0].id);
+  eq("passing clears it", s.desk.length, 2);
+  pass(s, 8);
+  eq("offers don’t wait forever", s.desk.length, 0);
+});
+
+section("serving", () => {
+  const s = rich(2);
+  const c = contract(s, { mw: 1, price: 1.5 });
+  eq("served in full", c.served, 1);
+  near("and paid", s.now.sales - s.now.spot, 1.5);
+  // Training uses 1.2 GPUs, so 0.8 is left; that's what limits the spare hours.
+  near("what’s left over is sold by the hour", s.now.spare, 0.8);
+  s.own.ramSpot = 0.35; // half the RAM one MW of training needs
+  near("the scarcest part holds the rest back", R.flows(s).live, 0.5);
+  near("served by half", c.served, 0.5);
+  for (const job in C.JOBS) {
+    const x = rich(0);
+    const k = contract(x, { job, mw: 10 });
+    for (const part of R.PART_IDS) { eq(`${job}: short of ${part}`, R.short(x, part), Math.ceil(10 * C.JOBS[job].uses[part])); R.order(x, { power: "grid", space: "colo", gpu: "gpuLease", cpu: "cpuLease", ram: "ramSpot" }[part], R.short(x, part)); eq(`${job}: then not (${part})`, R.short(x, part), 0); }
+    pass(x, 1.2);
+    eq(`${job}: ordering what’s short is enough`, k.served, 1);
+  }
+  const two = rich(0);
+  Object.assign(two.own, { solar: 5, buyout: 5, gpuBuy: 1.2, cpuBuy: 5, ramSpot: 5 });
+  const low = contract(two, { mw: 1, price: 1 });
+  const high = contract(two, { mw: 1, price: 2 });
+  eq("the better paid first", [high.served, low.served], [1, 0]);
+  low.due = 0;
+  R.flows(two);
+  eq("but a late one before that", [high.served, low.served], [0, 1]);
+});
+
+section("being late", () => {
+  const s = rich(0);
+  const c = contract(s, { mw: 10, price: 1, due: 2 });
+  eq("no fee before it’s due", s.now.fines, 0);
+  pass(s, 2.1);
+  near("a fee after", s.now.fines, 10 * R.LATE);
+  const rep = s.rep;
+  pass(s, 1);
+  check("and your name suffers", s.rep < rep - 5, [rep, s.rep]);
+  eq("the time left doesn’t run while nothing’s served", c.left, 12);
+  pass(s, 10);
+  eq("in the end they leave", s.books.length, 0);
+});
+
+section("buying", () => {
+  const s = rich(0, 100);
+  eq("GPUs for 13 each", R.most(s, "gpuBuy"), 7);
+  eq("you can’t order more than you can pay for", R.order(s, "gpuBuy", 9), false);
+  check("order two", R.order(s, "gpuBuy", 2));
+  eq("paid now", s.cash, 74);
+  eq("and lenders like equipment", s.kit, 26);
+  eq("not here yet", [R.have(s, "gpu"), R.coming(s, "gpu")], [0, 2]);
+  R.order(s, "gpuBuy", 1);
+  eq("orders at the same moment travel together", s.orders.map((o) => o.n), [3]);
+  let hurried = 0;
+  while (R.chase(s, s.orders[0].id)) hurried++;
+  eq("hurrying helps ten times", hurried, 10);
+  near("and cuts two fifths off", s.orders[0].left, 3 * 0.6);
+  pass(s, 1.9);
+  eq("it arrives", [R.have(s, "gpu"), s.orders.length], [3, 0]);
+  eq("locked until you have the upgrade", R.order(s, "reactor", 1), false);
+  const l = rich(0);
+  R.order(l, "colo", 5);
+  pass(l, 1.1);
+  contract(l, { mw: 2 });
+  eq("three of the leases are spare", R.spareLease(l, "colo"), 3);
+  R.handBack(l, "colo", 99);
+  eq("handing back can’t go below nothing", l.own.colo, 0);
+  check("leases get dearer the more you have", R.runOf(l, "colo", 50) > R.runOf(l, "colo", 1));
+  eq("what you own can’t be handed back", R.handBack(s, "gpuBuy", 1), false);
+});
+
+section("money", () => {
+  const s = R.found(1);
+  const before = R.limit(s);
+  R.sign(s, s.desk[0].id);
+  check("lenders lend against a contract", R.limit(s) > before + 10, [before, R.limit(s)]);
+  const all = R.room(s);
+  R.borrow(s, 1e9);
+  near("no more than the limit", s.debt, R.limit(s));
+  near("borrowing doesn’t change what you can spend", R.room(s), all);
+  R.repay(s, 1e9);
+  eq("paying it back", s.debt, 0);
+  check("you can start your first contract with what you have", () => {
+    for (const [id, n] of [["gpuLease", 1], ["colo", 1], ["grid", 1], ["cpuLease", 1], ["ramSpot", 2]]) if (!R.order(s, id, n)) return false;
+  });
+  const b = R.found(1);
+  R.sign(b, b.desk[0].id);
+  check("or buying it all", () => {
+    for (const [id, n] of [["gpuBuy", 1], ["buyout", 1], ["grid", 1], ["cpuBuy", 1], ["ramSpot", 2]]) if (!R.order(b, id, n)) return false;
+  });
+  check("by borrowing the rest", b.debt > 0 && b.cash === 0, [b.debt, b.cash]);
+  const f = rich(0);
+  f.up.credit = true;
+  f.debt = 1200;
+  near("private credit’s interest", R.flows(f).interest, 11);
+  const v = rich(0);
+  const worth = R.worth(v);
+  near("a tenth of 80% of the company", R.sell(v), worth * 0.08);
+  while (R.canSell(v)) R.sell(v);
+  check("you can’t sell yourself out of the job", v.stake > R.FIRED, v.stake);
+});
+
+section("running out", () => {
+  const s = rich(0, 1);
+  s.own.colo = 50;
+  pass(s, 1);
+  check("investors step in", s.rescues === 1 && s.stake === 0.8 * 0.75 && s.cash > 0, [s.rescues, s.stake, s.cash]);
+  pass(s, 120);
+  check("until you’re out", s.over && s.stake < R.FIRED, s.stake);
+  const t = s.t;
+  pass(s, 1);
+  eq("and then time stops", s.t, t);
+  eq("no more pitching", (R.click(s), s.desk.length), 0);
+});
+
+section("things that happen", () => {
+  for (const id in C.EVENTS) {
+    const e = C.EVENTS[id];
+    e.choices.forEach((_, i) => {
+      const s = rich(20, 500);
+      s.own.grid = 5;
+      s.staff.engineers = 2;
+      contract(s, { mw: 10, months: 30 });
+      R.step(s, 0.05);
+      check(`${id} can happen`, !e.if || e.if(s));
+      s.event = { id, until: s.t + 1, ...e.size(s, R.kit(s)) };
+      const words = [e.title, e.text(s.event, R.kit(s)), e.choices[i].name, e.choices[i].tip(s.event, R.kit(s))].join(" ");
+      check(`${id} reads well`, !/undefined|NaN|\[object/.test(words), words);
+      check(`${id}, choice ${i}`, R.answer(s, i) && s.event === null);
+      check(`${id} leaves good numbers`, [s.cash, s.debt, s.rep].every(Number.isFinite) && s.rep >= 0 && s.rep <= 100);
+    });
+  }
+  const s = rich(5);
+  s.event = { id: "bubble", until: 0.5 };
+  pass(s, 1);
+  eq("left alone, the last choice is made for you", s.event, null);
+});
+
+section("chiefs", () => {
+  const s = rich(0, 1e5);
+  Object.assign(s.up, { coo: true, cro: true, cfo: true });
+  s.debt = 50;
+  const c = contract(s, { mw: 10, due: 6 });
+  R.step(s, 0.05);
+  eq("operations orders everything", R.PART_IDS.map((p) => R.short(s, p)), [0, 0, 0, 0, 0]);
+  eq("finance pays the debt", s.debt, 0);
+  pass(s, 5.9);
+  eq("in time", c.served, 1);
+  s.desk.push({ id: 999, name: "Good", job: "chat", mw: 1, price: 5, months: 24, due: 6, deposit: 0, until: 1e9 });
+  R.step(s, 0.05);
+  check("sales signs a good one", s.books.some((x) => x.name === "Good"));
+  s.auto.cro = false;
+  s.desk.push({ id: 1000, name: "Off", job: "chat", mw: 1, price: 5, months: 24, due: 6, deposit: 0, until: 1e9 });
+  R.step(s, 0.05);
+  check("not when it’s switched off", !s.books.some((x) => x.name === "Off"));
+});
+
+section("in words", () => {
+  eq("money", [0, 0.25, 0.9996, 1.25, 42, 420, 999.7, 1100, 999600, 1.1e6, -3.5].map(R.money), ["$0", "$250K", "$1.00M", "$1.25M", "$42.0M", "$420M", "$1.00B", "$1.10B", "$1.00T", "$1.10T", "−$3.50M"]);
+  eq("sizes", [0, 1, 0.9, 1.5, 9.96, 12.4, 999, 1000, 1250, 2500, 12500, 100000, 1.5e6].map(R.mw), ["0 MW", "1 MW", "0.9 MW", "1.5 MW", "10 MW", "12 MW", "999 MW", "1 GW", "1.25 GW", "2.5 GW", "12.5 GW", "100 GW", "1.5 TW"]);
+  eq("dates", [0, 11.99, 12, 100].map(R.date), ["Jan 2023", "Dec 2023", "Jan 2024", "May 2031"]);
+});
+done();
