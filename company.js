@@ -777,17 +777,25 @@
 
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const date = (t) => `${MONTHS[Math.floor(t + 1e-9) % 12]} ${2023 + Math.floor((t + 1e-9) / 12)}`;
+  /* A name for each thousand times more. The long ones are for companies left running for decades. */
+  const SUMS = ["M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc"];
+  const WATTS = ["MW", "GW", "TW", "PW", "EW", "ZW", "YW", "RW", "QW"];
+  function shorten(n, units) {
+    let i = 0;
+    while (n >= 999.5 && i < units.length - 1) { n /= 1000; i++; }
+    return [n, units[i]];
+  }
   /** Three figures: $950K, $1.25M, $42.0B, $1.10T. */
   function money(m) {
     const a = Math.abs(m);
-    const [x, unit] = a >= 999.5e3 ? [a / 1e6, "T"] : a >= 999.5 ? [a / 1e3, "B"] : a >= 0.9995 ? [a, "M"] : [a * 1e3, "K"];
-    const n = unit === "K" ? String(Math.round(x)) : x >= 1000 ? Math.round(x).toLocaleString("en-US") : x >= 99.95 ? x.toFixed(0) : x >= 9.995 ? x.toFixed(1) : x.toFixed(2);
+    const [x, unit] = a < 0.9995 ? [a * 1e3, "K"] : shorten(a, SUMS);
+    const n = unit === "K" ? String(Math.round(x)) : x >= 1000 ? x.toExponential(1).replace("+", "") : x >= 99.95 ? x.toFixed(0) : x >= 9.995 ? x.toFixed(1) : x.toFixed(2);
     return a < 0.0005 ? "$0" : `${m < 0 ? "−" : ""}$${n}${unit}`;
   }
   /** 7.5 MW, 340 MW, 1.25 GW. */
   function mw(n) {
-    if (n >= 999.5e3) return `${(n / 1e6).toFixed(1)} TW`;
-    if (n >= 999.5) return `${+(n / 1000).toFixed(n >= 99950 ? 0 : n >= 9995 ? 1 : 2)} GW`;
+    const [x, unit] = shorten(n, WATTS);
+    if (unit !== "MW") return `${+x.toFixed(x >= 99.95 ? 0 : x >= 9.995 ? 1 : 2)} ${unit}`;
     return `${n >= 10 || Number.isInteger(+n.toFixed(1)) ? Math.round(n) : n.toFixed(1)} MW`;
   }
 

@@ -424,6 +424,8 @@ section("chiefs", () => {
 section("in words", () => {
   eq("money", [0, 0.25, 0.9996, 1.25, 42, 420, 999.7, 1100, 999600, 1.1e6, -3.5].map(R.money), ["$0", "$250K", "$1.00M", "$1.25M", "$42.0M", "$420M", "$1.00B", "$1.10B", "$1.00T", "$1.10T", "−$3.50M"]);
   eq("sizes", [0, 1, 0.9, 1.5, 9.96, 12.4, 999, 1000, 1250, 2500, 12500, 100000, 1.5e6].map(R.mw), ["0 MW", "1 MW", "0.9 MW", "1.5 MW", "10 MW", "12 MW", "999 MW", "1 GW", "1.25 GW", "2.5 GW", "12.5 GW", "100 GW", "1.5 TW"]);
+  eq("money for a company left running for decades", [4.77e9, 3.2e13].map(R.money), ["$4.77Qa", "$32.0Qi"]);
+  eq("and its size", [6.03e9, 2.4e12].map(R.mw), ["6.03 PW", "2.4 EW"]);
   eq("dates", [0, 11.99, 12, 100].map(R.date), ["Jan 2023", "Dec 2023", "Jan 2024", "May 2031"]);
 });
 done();

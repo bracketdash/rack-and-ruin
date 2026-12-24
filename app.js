@@ -101,6 +101,7 @@
       const going = o.price / (R.rate(s.t) * C.JOBS[o.job].price * R.priceUp(s));
       set(el.querySelector("b"), o.name);
       cls(el, "is-big", o.big);
+      cls(el, "is-caller", o.came);
       set(el.querySelector(".pay > span"), `${mw(o.mw)} for ${money(o.mw * o.price)} a month`);
       const f = o.first;
       const rush = el.querySelector(".rush");
@@ -164,6 +165,7 @@
   }
   function renderTime() {
     const s = S();
+    hide($("time"), s.over);
     hide($("free"), s.todo.length > 0);
     const rest = !!app.speed && !s.event && idle(s);
     set($("free-what"), rest ? "Time waits for you." : "You’re free.");
@@ -208,7 +210,6 @@
     const word = WORDS[s.rep < 20 ? 0 : s.rep < 40 ? 1 : s.rep <= 60 ? 2 : s.rep <= 80 ? 3 : 4];
     set($("rep-word"), word);
     hide($("rep"), !later(s, 10) && !(s.stage >= 4 && s.rep < 40));
-    hide($("rep-what"), pay < 2);
     cls($("rep"), "is-good", s.rep > 60);
     cls($("rep"), "is-poor", s.rep < 40);
     // The bar grows from the middle: right for good, left for bad.
@@ -305,7 +306,7 @@
       hide(hurry, !mine);
       if (mine) {
         const on = R.planned(s, "hurry", slow.id);
-        set(hurry, on ? "Hurrying is on your list" : `Hurry these ${mw(slow.n)}`);
+        set(hurry, on ? "Hurrying is on your list" : `Hurry this ${mw(slow.n)}`);
         off(hurry, !R.canDo(s, "hurry", slow.id));
         hurry.dataset.order = slow.id;
       }
@@ -587,14 +588,17 @@
     const months = s.now.profit < 0 ? R.room(s) / -s.now.profit : 99;
     if (months < 4) return "shares>You’re almost out of money. Sign someone, pitch investors, or end some leases.";
     const late = s.books.filter((c) => c.due <= s.t && c.served < 0.995).length;
+    const has = (id) => R.on(s, id); // someone else's job now
+    if ((need.length || late) && has("coo")) return `${late ? "You’re running late, but y" : "Y"}our operations chief is on it.`;
     if (need.length) return `build>${late ? "You’re late! " : ""}Build ${need.length === 5 ? "all five parts" : need.map((p) => C.PARTS[p].short).join(", ").replace(/, ([^,]*)$/, " and $1")} for your contracts.`;
     if (late) return "build>You’re late! Hurry your orders.";
-    if (!s.todo.length && !s.desk.length) return "sell>Pitch your next customer.";
+    if (!s.todo.length && !s.desk.length && !has("aide")) return "sell>Pitch your next customer.";
     if (s.desk.some((o) => o.big)) return "sell>Someone enormous has called. Can you build it in time?";
-    if (s.own.gpuLease >= 1 && s.now.profit > 0 && R.wise(s, "gpuBuy") >= s.own.gpuLease) return "build>Leases are eating your profit. Choose Ahead and buy your own GPUs.";
+    if (s.best >= 5 && !has("coo") && s.own.gpuLease >= 1 && s.now.profit > 0 && R.wise(s, "gpuBuy") >= s.own.gpuLease) return "build>Leases are eating your profit. Choose Ahead and buy your own GPUs.";
     const next = lesson(s);
     if (next) return next;
     if (R.covered(s)) return "Your people have it covered.";
+    if (s.desk.length && has("cro")) return "Your sales chief is going through the offers.";
     if (s.desk.some((o) => R.afford(s, o).can === "yes")) return "sell>You have what you need. Sign someone.";
     if (s.desk.some((o) => R.afford(s, o).can === "lease")) return "sell>You can lease for the next one, or save up to buy.";
     if (s.desk.length) return "sell>Save up for these, or pitch for something smaller.";
@@ -649,7 +653,10 @@
     set($("advice"), words);
     const b = $("next-go");
     const go = where && where !== app.tab && $("tabs").checkVisibility();
-    hide(b, !go);
+    // A question that's scrolled out of sight gets a way back to it.
+    const above = !news && !tip && s.event && $("banner").getBoundingClientRect().bottom < $("game").querySelector(".top").getBoundingClientRect().bottom + 40;
+    hide(b, !go && !above);
+    if (above) { b.dataset.tab = ""; set(b, "See it"); b.removeAttribute("aria-label"); }
     if (go) { b.dataset.tab = where; set(b, { sell: "Sell", build: "Build", money: "Money", shares: "Shares", grow: "Grow" }[where]); if (b.getAttribute("aria-label") !== `Go to ${b.textContent}`) b.setAttribute("aria-label", `Go to ${b.textContent}`); }
   }
 
@@ -667,7 +674,7 @@
         $("banner").innerHTML = `<section class="card is-over"><h2 tabindex="-1">The board has replaced you as CEO</h2><p>The new one says ${esc(s.name ?? "ChipBraid")} will “return to its roots”. You lasted until ${R.date(s.t)}, reached ${mw(s.best)}, and leave with ${money(R.fortune(s))} in shares.</p><p>Next time, buy sooner and lease less.</p><button type="button" class="ps-btn--primary" data-end="again">Found another company</button></section>`;
       } else if (what === "won") {
         if (app.best === null || s.goals.trillion < app.best) app.best = s.goals.trillion;
-        $("banner").innerHTML = `<section class="card is-won"><h2 tabindex="-1">${esc(s.name ?? "ChipBraid")} is worth a trillion dollars</h2><p>It took until ${R.date(s.goals.trillion)}. At the worst of it you were ${money(-s.deepest)} under water. Your ${Math.round(s.stake * 100)}% is worth ${money(R.fortune(s))}, and your old roommate would like to talk about the friends and family rate.</p><div class="ps-row ps-row--start"><button type="button" class="ps-btn--primary" data-end="on">Keep going</button><button type="button" data-end="again">Found another company</button></div></section>`;
+        $("banner").innerHTML = `<section class="card is-won"><h2 tabindex="-1">${esc(s.name ?? "ChipBraid")} is worth a trillion dollars</h2><p>It took until ${R.date(s.goals.trillion)}. ${s.deepest < 0 ? `At the worst of it you were ${money(-s.deepest)} under water. ` : ""}Your ${Math.round(s.stake * 100)}% is worth ${money(R.fortune(s))}, and your old roommate would like to talk about the friends and family rate.</p><div class="ps-row ps-row--start"><button type="button" class="ps-btn--primary" data-end="on">Keep going</button><button type="button" data-end="again">Found another company</button></div></section>`;
         save();
       } else if (what[0] === "r") {
         $("banner").innerHTML = `<section class="card is-over"><h2 tabindex="-1">You ran out of money</h2><p>New investors put in ${money(s.rescued)} and took a quarter of your shares. You own ${Math.round(s.stake * 100)}% now. Under 20%, the board replaces you.</p><button type="button" data-end="told">Understood</button></section>`;
@@ -737,7 +744,7 @@
     { id: "grown", at: ".when", when: (s) => s.soft > 0 && s.soft < 1, name: "You know the ropes", text: "Your introductory prices are ending. Costs climb to normal over the next two years, and lenders will start to back you." },
     { id: "debt", at: "#to-spend", when: (s) => s.stage >= 3 && R.credit(s) > 0 && (s.soft > 0 || s.debt > 0), name: "Lenders like you", text: "To spend now counts what they’d lend. Owing money while you build is normal, and nobody gets big without it." },
     { id: "haggle", tab: "sell", at: ".offer [data-do=haggle]:not([hidden])", when: (s) => later(s, 5) && s.desk.some((o) => !o.firm), name: "Haggling", text: "A couple of weeks of your time, for a good chance at 12% more." },
-    { id: "came", tab: "sell", at: "#desk .offer", when: (s) => s.desk.some((o) => o.came), past: (s) => !s.desk.some((o) => o.came), name: "They’re calling you", text: "There aren’t enough GPUs to go around, so customers have started coming to you. They tend to pay more." },
+    { id: "came", tab: "sell", at: "#desk .is-caller", when: (s) => s.desk.some((o) => o.came), past: (s) => !s.desk.some((o) => o.came), name: "They’re calling you", text: "There aren’t enough GPUs to go around, so customers have started coming to you. They tend to pay more." },
     { id: "first", tab: "sell", at: ".offer [data-do=first]:not([hidden])", when: (s) => s.desk.some((o) => o.first), past: (s) => !s.desk.some((o) => o.first), name: "Front of the line", text: "They’ll pay extra to be built first. If you’re late, the extra goes, so check how soon you could do it." },
     { id: "giant", tab: "sell", at: "#giant", when: (s) => (s.best ?? 0) >= R.GIANT, name: "Think bigger", text: "Chasing someone enormous takes months and might come to nothing. A good reputation helps." },
     { id: "score", at: ".stats .big", when: (s) => later(s, 2), name: "Keeping score", text: "Company value is the big number, and beside it is what your share is worth. Aim for a trillion." },
@@ -938,7 +945,12 @@
     if (s.stage < 2) return R.PART_IDS.some((p) => R.short(s, p) && Object.keys(C.OPTIONS).some((id) => C.OPTIONS[id].part === p && R.open(s, id) && R.wise(s, id) > 0));
     return running !== matters(s);
   }
-  $("next-go").addEventListener("click", (e) => { go(e.currentTarget.dataset.tab); $("advice").focus({ preventScroll: true }); });
+  $("next-go").addEventListener("click", (e) => {
+    const to = e.currentTarget.dataset.tab;
+    if (!to) { scrollTo(0, 0); $("banner").querySelector("h2").focus({ preventScroll: true }); return render(); }
+    go(to);
+    $("advice").focus({ preventScroll: true });
+  });
   $("run").addEventListener("click", () => { running = matters(S()); if (!app.speed) setSpeed(before); render(); $("advice").focus({ preventScroll: true }); });
 
   /** Why time isn't passing, if it isn't. */
