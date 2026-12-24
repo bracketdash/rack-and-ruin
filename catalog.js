@@ -17,7 +17,7 @@
   };
 
   /* How to get them. `cost` is paid when you order, for each MW; `run` every month after it arrives; `wait`
-     is how long that takes. `lease` can be handed back, and gets dearer the more of the market you use.
+     is how long that takes. `lease` can be handed back, and gets more expensive the more of the market you use.
      `needs` is the upgrade that unlocks it. */
   const OPTIONS = {
     grid: { part: "power", verb: "Grid", cost: 0.1, run: 0.13, wait: 1, lease: true },

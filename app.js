@@ -284,7 +284,7 @@
       cls(row, "is-short", short > 0);
       if (part === "ram") {
         const m = row.querySelector(".mood");
-        set(m, s.ram < 0.8 ? "Cheap right now" : s.ram > 1.35 ? "Dear right now" : "");
+        set(m, s.ram < 0.8 ? "Cheap right now" : s.ram > 1.35 ? "Expensive right now" : "");
         cls(m, "is-good", s.ram < 0.8);
         cls(m, "is-poor", s.ram > 1.35);
       }
@@ -416,7 +416,7 @@
     bar.style.left = `${k < 0 ? 50 - w : 50}%`;
     bar.style.width = `${w}%`;
     const more = R.trust(s) - 1;
-    set($("stock-what"), Math.abs(more) < 0.035 ? "A fair price. Lenders are calm." : more > 0 ? `High. Lenders offer ${pct(more)} more, but buying back is dear.` : `Low. Lenders offer ${pct(more)} less, but buying back is cheap.`);
+    set($("stock-what"), Math.abs(more) < 0.035 ? "A fair price. Lenders are calm." : more > 0 ? `High. Lenders offer ${pct(more)} more, but buying back is expensive.` : `Low. Lenders offer ${pct(more)} less, but buying back is cheap.`);
     const g = R.growth(s);
     set($("stock-next"), `Results in ${months(Math.max(0.1, p.next - s.t))}: they expect sales up ${pct(p.hope)}. So far they’re ${moved(g)}.`);
     set($("buyback"), s.stake / (1 - R.BACK) > R.MOST ? "You own as much as you can" : `Buy back 5% for ${money(R.backCost(s))}`);

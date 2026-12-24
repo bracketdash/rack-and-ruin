@@ -36,7 +36,7 @@
   const era = (t) => ERAS.reduce((n, e, i) => (t >= e.at ? i : n), 0);
   /** How many customers a month come to you without being asked, once there aren't enough GPUs to go around. */
   const pull = (t) => clamp((t - 14) * 0.012, 0, 0.6);
-  /** How much there is to lease of anything before it gets dear. */
+  /** How much there is to lease of anything before it gets expensive. */
   const market = (t) => 18 * demand(t) + 8;
 
   function random(s) {
