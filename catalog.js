@@ -20,20 +20,20 @@
      is how long that takes. `lease` can be handed back, and gets dearer the more of the market you use.
      `needs` is the upgrade that unlocks it. */
   const OPTIONS = {
-    grid: { part: "power", verb: "Buy grid power", cost: 0.1, run: 0.13, wait: 1, lease: true },
-    gas: { part: "power", verb: "Build a gas plant", cost: 1.8, run: 0.07, wait: 6, needs: "energy" },
-    solar: { part: "power", verb: "Build solar and batteries", cost: 4.2, run: 0.012, wait: 10, needs: "energy" },
-    reactor: { part: "power", verb: "Build a reactor", cost: 3.4, run: 0.01, wait: 20, needs: "nuclear" },
-    colo: { part: "space", verb: "Lease a data center", cost: 0.3, run: 0.2, wait: 1, lease: true },
-    buyout: { part: "space", verb: "Buy a data center", cost: 5.5, run: 0.04, wait: 2 },
+    grid: { part: "power", verb: "Grid", cost: 0.1, run: 0.13, wait: 1, lease: true },
+    gas: { part: "power", verb: "Gas plant", cost: 1.8, run: 0.07, wait: 6, needs: "energy" },
+    solar: { part: "power", verb: "Solar", cost: 4.2, run: 0.012, wait: 10, needs: "energy" },
+    reactor: { part: "power", verb: "Reactor", cost: 3.4, run: 0.01, wait: 20, needs: "nuclear" },
+    colo: { part: "space", verb: "Lease", cost: 0.3, run: 0.2, wait: 1, lease: true },
+    buyout: { part: "space", verb: "Buy", cost: 5.5, run: 0.04, wait: 2 },
     campus: { part: "space", verb: "Build a campus", cost: 3.8, run: 0.025, wait: 9, needs: "builders" },
-    gpuLease: { part: "gpu", verb: "Lease GPUs", cost: 0.8, run: 0.62, wait: 1, lease: true },
-    gpuBuy: { part: "gpu", verb: "Buy GPUs", cost: 13, run: 0.02, wait: 3 },
-    gpuOwn: { part: "gpu", verb: "Make your own GPUs", cost: 7.5, run: 0.02, wait: 5, needs: "silicon" },
-    cpuLease: { part: "cpu", verb: "Lease CPUs", cost: 0.1, run: 0.1, wait: 1, lease: true },
-    cpuBuy: { part: "cpu", verb: "Buy CPUs", cost: 2, run: 0.01, wait: 2 },
-    ramSpot: { part: "ram", verb: "Buy RAM today", cost: 3, run: 0.005, wait: 1, swings: true },
-    ramDeal: { part: "ram", verb: "Order from the factory", cost: 2.6, run: 0.005, wait: 8, needs: "supply" },
+    gpuLease: { part: "gpu", verb: "Lease", cost: 0.8, run: 0.62, wait: 1, lease: true },
+    gpuBuy: { part: "gpu", verb: "Buy", cost: 13, run: 0.02, wait: 3 },
+    gpuOwn: { part: "gpu", verb: "Make our own", cost: 7.5, run: 0.02, wait: 5, needs: "silicon" },
+    cpuLease: { part: "cpu", verb: "Lease", cost: 0.1, run: 0.1, wait: 1, lease: true },
+    cpuBuy: { part: "cpu", verb: "Buy", cost: 2, run: 0.01, wait: 2 },
+    ramSpot: { part: "ram", verb: "Buy today", cost: 3, run: 0.005, wait: 1, swings: true },
+    ramDeal: { part: "ram", verb: "From the factory", cost: 2.6, run: 0.005, wait: 8, needs: "supply" },
   };
 
   /** What a megawatt of each kind of work uses. `price` is against the going rate. */
@@ -51,33 +51,40 @@
     agents: ["Errand Boys", "Busybody", "Clockwork Clerks", "Do It For Me", "Paperclip Works", "Tireless", "Side Quest", "Intern in a Box"],
   };
 
+  /** Now and then someone enormous calls. Sales chiefs leave these to you. */
+  const GIANTS = ["A phone company", "A search engine", "A small country", "A very large bookshop", "Hollywood", "The weather service", "Three banks in a trench coat", "A carmaker", "A bigger neocloud", "Somebody’s space program"];
+
+  /** Names for a company that needs a new one: silly takes on the real thing. */
+  const NAMES = ["SnoreWeave", "CoarseWeave", "Nebulous", "Lambada", "Robinson Cruise-O", "N-Scales", "Altogether AI", "RunPodcast", "Voltage Parking", "FluidSnack", "HyperStuck", "TensorWaves Hello", "Misapplied Digital", "Genesis Crowd", "Vast-ish", "CoreLeave", "Lamb, Duh", "Nebbish"];
+
   /** People you can keep hiring. Each costs more than the last. */
   const STAFF = {
-    sales: { name: "Salespeople", each: "Each brings in an offer about every seven months.", cost: 0.6, grow: 1.65, wage: 0.03, max: 20 },
-    crew: { name: "Site managers", each: "Each makes orders arrive 5% sooner.", cost: 0.8, grow: 1.75, wage: 0.03, max: 15 },
-    engineers: { name: "Engineers", each: "Each adds 2% to the price of new contracts.", cost: 1, grow: 1.75, wage: 0.05, max: 15 },
+    sales: { name: "Salespeople", each: "Bring in offers while you do other things.", cost: 0.6, grow: 1.65, wage: 0.03, max: 20 },
+    crew: { name: "Site managers", each: "Orders arrive 5% sooner with each.", cost: 0.8, grow: 1.75, wage: 0.03, max: 15 },
+    engineers: { name: "Engineers", each: "New contracts pay 2% more with each.", cost: 1, grow: 1.75, wage: 0.05, max: 15 },
   };
 
   /* One-time upgrades. `at` is how many MW you have to be running before anyone takes you seriously. */
   const UPGRADES = {
     demo: { name: "A demo that works", what: "Every pitch counts double.", cost: 1, at: 0 },
-    supply: { name: "Supply desk", what: "Order RAM from the factory: a steady price, but a long wait.", cost: 1.5, at: 3 },
-    energy: { name: "Energy team", what: "Build your own gas plants and solar farms.", cost: 3, at: 5 },
-    credit: { name: "Private credit", what: "Lenders ask 11% instead of 14%, and lend more against contracts.", cost: 3, at: 6, lender: 1 },
-    software: { name: "Cluster software", what: "New contracts pay 8% more.", cost: 5, at: 8 },
-    builders: { name: "Construction arm", what: "Build your own campuses.", cost: 6, at: 12 },
-    liquid: { name: "Liquid cooling", what: "Every job needs 12% less power.", cost: 12, at: 20 },
-    cfo: { name: "A finance chief", what: "Pays down debt with cash you don’t need. You can switch this off.", cost: 12, at: 30, auto: true },
-    schedule: { name: "Smart scheduling", what: "Every job needs 12% less CPU and RAM.", cost: 25, at: 45 },
-    volume: { name: "Volume deal", what: "GPUs cost 12% less.", cost: 45, at: 80 },
-    coo: { name: "An operations chief", what: "Orders whatever you’re short of. You can switch this off.", cost: 60, at: 120, auto: true },
-    bonds: { name: "Chip-backed bonds", what: "Borrow at 8%, and more against contracts and equipment.", cost: 60, at: 150, lender: 2 },
-    prefab: { name: "Prefab everything", what: "Building takes a third less time.", cost: 100, at: 220 },
-    cro: { name: "A sales chief", what: "Signs good offers you can afford to deliver. You can switch this off.", cost: 150, at: 300, auto: true },
+    buyer: { name: "Purchasing", what: "One button to order all you need.", cost: 2, at: 3 },
+    credit: { name: "Private credit", what: "Borrow more, at 11% instead of 14%.", cost: 3, at: 6, lender: 1 },
+    supply: { name: "Supply desk", what: "RAM at a steady price, if you can wait.", cost: 1.5, at: 9 },
+    energy: { name: "Energy team", what: "Build gas plants and solar farms.", cost: 3, at: 12 },
+    software: { name: "Cluster software", what: "New contracts pay 8% more.", cost: 5, at: 16 },
+    builders: { name: "Construction arm", what: "Build your own campuses.", cost: 6, at: 22 },
+    liquid: { name: "Liquid cooling", what: "Everything needs 12% less power.", cost: 12, at: 32 },
+    cfo: { name: "A finance chief", what: "Pays down debt for you.", cost: 12, at: 45, auto: true },
+    schedule: { name: "Smart scheduling", what: "Everything needs 12% less CPU and RAM.", cost: 25, at: 65 },
+    volume: { name: "Volume deal", what: "GPUs cost 12% less.", cost: 45, at: 95 },
+    bonds: { name: "Chip-backed bonds", what: "Borrow more, at 8%.", cost: 60, at: 150, lender: 2 },
+    coo: { name: "An operations chief", what: "Orders what you need for you.", cost: 90, at: 180, auto: true },
+    prefab: { name: "Prefab everything", what: "Building is a third quicker.", cost: 100, at: 220 },
     federal: { name: "Government work", what: "Offers are 40% bigger.", cost: 250, at: 450 },
     nuclear: { name: "Nuclear license", what: "Build reactors: cheap to run, slow to build.", cost: 400, at: 600 },
-    grade: { name: "Investment grade", what: "Borrow at 5.5%, the way countries do.", cost: 800, at: 1200, lender: 3 },
-    silicon: { name: "Your own GPU", what: "Make GPUs for little more than half the price.", cost: 2000, at: 1800 },
+    cro: { name: "A sales chief", what: "Signs good offers, and leaves you the big ones.", cost: 700, at: 900, auto: true },
+    grade: { name: "Investment grade", what: "Borrow at 5.5%, like a country.", cost: 800, at: 1200, lender: 3 },
+    silicon: { name: "Your own GPU", what: "GPUs for little more than half the price.", cost: 2000, at: 1800 },
     keynote: { name: "The keynote", what: "New contracts pay 10% more. You wear the jacket.", cost: 5000, at: 3500 },
     fab: { name: "Memory factory", what: "RAM costs you half, whatever the market does.", cost: 9000, at: 5000 },
   };
@@ -168,6 +175,43 @@
         { name: "Wish them well", tip: () => "One engineer leaves", do: (s) => { s.staff.engineers = Math.max(0, s.staff.engineers - 1); } },
       ],
     },
+    queue: {
+      title: "Everyone wants GPUs this month",
+      if: (s) => s.orders.some((o) => o.opt === "gpuBuy" || o.opt === "gpuOwn"),
+      text: () => "Yours are somewhere in the line. The line has a food truck now.",
+      size: (s, k) => ({ pay: k.cash(0.4) }),
+      choices: [
+        { name: "Jump the line", tip: (e, k) => `Pay ${k.money(e.pay)}, and GPUs on order arrive now`, do: (s, e) => { s.cash -= e.pay; for (const o of s.orders) if (o.opt === "gpuBuy" || o.opt === "gpuOwn") o.left = 0.01; } },
+        { name: "Wait politely", tip: () => "GPUs on order take a month longer", do: (s) => { for (const o of s.orders) if (o.opt === "gpuBuy" || o.opt === "gpuOwn") { o.left += 1; o.total += 1; } } },
+      ],
+    },
+    nephew: {
+      title: "An investor’s nephew needs an internship",
+      text: () => "He is “good with computers”. It says so on the card, which his uncle wrote.",
+      size: (s, k) => ({ pay: k.cash(0.5) }),
+      choices: [
+        { name: "Hire him", tip: () => "He might be good. He might unplug something", do: (s, e, k) => { if (k.random() < 0.5) { s.cash += e.pay; return "The nephew found a billing mistake. It was in your favor."; } s.cuts = { part: "cpu", by: 0.25, until: s.t + 1 }; return "The nephew needed an outlet. A quarter of your CPUs are off for a month."; } },
+        { name: "Hire anyone else", tip: () => "The uncle tells people", do: (s) => { s.rep -= 3; } },
+      ],
+    },
+    feud: {
+      title: "A rival CEO is posting about you",
+      text: () => "Eleven posts so far, and it’s only lunchtime.",
+      size: (s, k) => ({ pay: k.cash(0.25) }),
+      choices: [
+        { name: "Post back", tip: () => "The internet picks a side", do: (s, e, k) => { const good = k.random() < 0.5; s.rep += good ? 10 : -8; return good ? "You won the internet. Nobody knows what that’s worth." : "You lost the internet. Your lawyer has muted you."; } },
+        { name: "Buy lunch for the team", tip: (e, k) => `Pay ${k.money(e.pay)}. A photo of it does well`, do: (s, e) => { s.cash -= e.pay; s.rep += 4; } },
+      ],
+    },
+    crash: {
+      title: "A RAM maker is clearing its shelves",
+      text: () => "The price has fallen by half, and won’t stay there.",
+      size: () => ({}),
+      choices: [
+        { name: "Spread the word", tip: () => "Friends remember. RAM is cheap for a while", do: (s) => { s.ram = 0.55; s.ramTo = 0.6; s.rep += 2; } },
+        { name: "Keep it quiet", tip: () => "RAM is cheap for longer", do: (s) => { s.ram = 0.5; s.ramTo = 0.5; } },
+      ],
+    },
     film: {
       title: "A film crew wants your server room",
       text: () => "It’s a thriller. The servers play the villain.",
@@ -193,5 +237,5 @@
     trillion: { name: "The trillion", what: "Be worth $1 trillion" },
   };
 
-  return { PARTS, OPTIONS, JOBS, SPOT, CUSTOMERS, STAFF, UPGRADES, LENDERS, EVENTS, GOALS };
+  return { PARTS, OPTIONS, JOBS, SPOT, CUSTOMERS, GIANTS, NAMES, STAFF, UPGRADES, LENDERS, EVENTS, GOALS };
 });

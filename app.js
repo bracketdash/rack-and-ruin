@@ -9,7 +9,17 @@
   const { money, mw } = R;
 
   const saved = Playset.store.read(KEY, {});
-  const app = { s: saved.s?.v === 1 ? saved.s : null, speed: [0, 1, 2, 3].includes(saved.speed) ? saved.speed : 1, qty: "need", tab: ["sell", "build", "money", "grow"].includes(saved.tab) ? saved.tab : "sell", best: saved.best ?? null, told: saved.told ?? 0, won: !!saved.won };
+  const app = { s: saved.s?.v === 1 ? saved.s : null, speed: [0, 1, 2, 3].includes(saved.speed) ? saved.speed : 1, qty: "need", tab: ["sell", "build", "money", "grow"].includes(saved.tab) ? saved.tab : "sell", best: saved.best ?? null, told: saved.told ?? 0, won: !!saved.won, tips: saved.tips ?? null, set: {} };
+  const PREFS = {
+    tips: { on: true, name: "Tips", what: "The first time something new turns up" },
+    advice: { on: true, name: "What to do next", what: "The line at the top" },
+    pause: { on: false, name: "Pause for decisions", what: "Time stops until you choose" },
+    away: { on: false, name: "Come back paused", what: "When you open the game again" },
+    hold: { on: true, name: "Hold to pitch", what: "Keep the button down instead of tapping" },
+    pops: { on: true, name: "Little numbers", what: "The +1s when you pitch" },
+  };
+  for (const id in PREFS) app.set[id] = typeof saved.set?.[id] === "boolean" ? saved.set[id] : PREFS[id].on;
+  if (app.set.away) app.speed = 0;
   const save = () => Playset.store.write(KEY, app);
 
   /* ---------- drawing without rebuilding ----------
@@ -55,63 +65,103 @@
 
   /* ---------- selling ---------- */
 
-  const OPEN_JOB = { training: "GPUs", chat: "RAM", agents: "CPUs" };
-  function offerCard() {
-    return make(`<article class="offer"><div class="who"><b></b><span class="job"></span></div><p class="terms"></p><p class="terms when"></p><div class="ps-row ps-row--nowrap"><button type="button" class="ps-btn--primary ps-btn--sm" data-do="sign">Sign</button><button type="button" class="ps-btn--quiet ps-btn--sm" data-do="pass">Pass</button><span class="price"></span></div></article>`);
+  const EXTRA = { training: "gpu", chat: "ram", agents: "cpu" };
+  function offerCard(o) {
+    const part = EXTRA[o.job];
+    return make(`<article class="offer"><div class="who"><b></b><span class="job">${icon(part)}Extra ${C.PARTS[part].short}</span></div><p class="pay"></p><p class="terms"></p><div class="ps-row ps-row--nowrap"><button type="button" class="ps-btn--primary ps-btn--sm" data-do="sign"></button><button type="button" class="ps-btn--quiet ps-btn--sm" data-do="pass">Pass</button><span class="price"></span></div></article>`);
   }
   function renderSell() {
     const s = S();
     const full = s.desk.length >= R.DESK;
-    set($("pitch-what"), full ? "Your desk is full: talk the prices up" : `to bring in an offer${s.up.demo ? " · counts double" : ""}`);
+    hide($("pitch"), waiting(s) && s.desk.length > 0);
+    set($("pitch-what"), full ? "Too many offers: talk up their prices" : "Find customers");
     $("pitch-fill").style.transform = `scaleX(${full ? 1 : s.pitch})`;
-    set($("desk-n"), `${s.desk.length} of ${R.DESK}`);
-    hide($("desk-empty"), s.desk.length > 0);
+    hide($("desk-h"), !s.desk.length);
     sync($("desk"), s.desk, offerCard, (el, o) => {
       const going = o.price / (R.rate(s.t) * C.JOBS[o.job].price * R.priceUp(s));
       set(el.querySelector("b"), o.name);
-      set(el.querySelector(".job"), `${C.JOBS[o.job].name}: more ${OPEN_JOB[o.job]}`);
-      set(el.querySelector(".terms"), `${mw(o.mw)} for ${o.months} months, ${money(o.mw * o.price)} a month`);
-      set(el.querySelector(".when"), `Due ${o.due} months after you sign${o.deposit ? `, ${money(o.deposit * o.mw * o.price)} up front` : ""}`);
+      cls(el, "is-big", o.big);
+      set(el.querySelector(".pay"), `${mw(o.mw)} for ${money(o.mw * o.price)} a month`);
+      set(el.querySelector(".terms"), `${o.months} months. Due in ${o.due}.`);
       const p = el.querySelector(".price");
-      set(p, going > 1.06 ? "Pays well" : going < 0.95 ? "Pays little" : "Fair price");
+      set(p, going > 1.06 ? "Pays well" : going < 0.95 ? "Pays little" : "");
       cls(p, "is-good", going > 1.06);
       cls(p, "is-poor", going < 0.95);
       const b = el.querySelector("[data-do=sign]");
-      if (!b.hasAttribute("aria-label")) { b.setAttribute("aria-label", `Sign ${o.name}`); el.querySelector("[data-do=pass]").setAttribute("aria-label", `Pass on ${o.name}`); }
+      set(b, o.deposit ? `Sign, get ${money(o.deposit * o.mw * o.price)}` : "Sign");
+      if (!el.dataset.named) { el.dataset.named = 1; el.querySelector("[data-do=pass]").setAttribute("aria-label", `Pass on ${o.name}`); }
     });
-    const booked = s.books.reduce((n, c) => n + c.mw, 0);
-    set($("books-n"), s.books.length ? `${s.books.length}, ${mw(booked)}` : "");
-    hide($("books-empty"), s.books.length > 0);
-    const list = s.books.slice().sort((a, b) => a.served - b.served || a.due - b.due).slice(0, 40);
-    sync($("books"), list, () => make('<div class="book"><b></b><span class="amount"></span><span class="state"></span><i class="track"><i></i></i></div>'), (el, c) => {
-      const done = c.served >= 0.995;
-      const late = c.due <= s.t && !done;
+    const row = () => make('<div class="book"><b></b><span class="amount"></span><i class="track"><i></i></i></div>');
+    const todo = s.books.filter((c) => c.served < 0.995).sort((x, y) => x.due - y.due);
+    hide($("todo-h"), !todo.length);
+    sync($("todo"), todo.slice(0, 6), row, (el, c) => {
+      const late = c.due <= s.t;
       set(el.querySelector("b"), c.name);
-      set(el.querySelector(".amount"), `${mw(c.mw)} ${C.JOBS[c.job].name.toLowerCase()}`);
-      set(el.querySelector(".state"), late ? `Late: ${Math.floor(c.served * 100)}% served` : done ? `${money(c.mw * c.price)}/mo, ${months(c.left)} left` : `Due in ${months(c.due - s.t)}`);
+      set(el.querySelector(".amount"), `${mw(c.mw)}, ${late ? "late!" : `due in ${months(c.due - s.t)}`}`);
       cls(el, "is-late", late);
-      cls(el, "is-on", done);
-      el.querySelector(".track > i").style.transform = `scaleX(${done ? c.left / c.months : c.served})`;
+      el.querySelector(".track > i").style.transform = `scaleX(${c.served})`;
+    });
+    const on = s.books.filter((c) => c.served >= 0.995).sort((x, y) => x.left - y.left);
+    hide($("running"), !on.length);
+    set($("running-n"), `${on.length} running, ${mw(on.reduce((n, c) => n + c.mw, 0))}`);
+    if ($("running").open) sync($("books"), on.slice(0, 40), row, (el, c) => {
+      set(el.querySelector("b"), c.name);
+      set(el.querySelector(".amount"), `${mw(c.mw)}, ${months(c.left)} left`);
+      cls(el, "is-on", true);
+      el.querySelector(".track > i").style.transform = `scaleX(${c.left / c.months})`;
     });
   }
-  $("pitch").addEventListener("click", (e) => {
+  /* Held down, Pitch goes on by itself, about as fast as tapping. */
+  let holding = 0;
+  const letGo = () => { clearInterval(holding); holding = 0; };
+  $("pitch").addEventListener("pointerdown", (e) => {
+    letGo();
+    if (!app.set.hold || e.button) return;
+    const at = { clientX: e.clientX, detail: 1 };
+    const from = performance.now();
+    holding = setInterval(() => { if (document.querySelector("dialog[open]") || !$("pitch").offsetParent) letGo(); else if (performance.now() - from > 400) press(at); }, 220);
+  });
+  for (const x of ["pointerup", "pointercancel", "blur"]) addEventListener(x, letGo);
+  $("pitch").addEventListener("pointerleave", letGo);
+  $("pitch").addEventListener("contextmenu", (e) => { if (holding) e.preventDefault(); });
+  $("pitch").addEventListener("click", (e) => press(e));
+  function press(e) {
     const s = S();
     if (!s || s.over) return;
     const n = s.desk.length;
     R.click(s);
-    if (!Playset.calm()) {
+    if (app.set.pops && !Playset.calm()) {
       const dot = make(`<i class="pop" aria-hidden="true">${s.desk.length > n ? "An offer!" : s.up.demo ? "+2" : "+1"}</i>`);
       const box = $("pitch").getBoundingClientRect();
       dot.style.left = `${e.detail ? ((e.clientX - box.left) / box.width) * 100 : 50}%`;
       if ($("pitch").querySelectorAll(".pop").length < 12) { $("pitch").append(dot); dot.addEventListener("animationend", () => dot.remove()); }
     }
     renderSell();
-  });
+  }
+
+  /* Your name, good or bad. */
+  const WORDS = ["Awful", "Poor", "Fair", "Good", "Great"];
+  function renderRep() {
+    const s = S();
+    const k = R.standing(s);
+    const pay = Math.round(Math.abs(R.favor(s) - 1) * 100);
+    const word = WORDS[s.rep < 20 ? 0 : s.rep < 40 ? 1 : s.rep <= 60 ? 2 : s.rep <= 80 ? 3 : 4];
+    set($("rep-word"), word);
+    cls($("rep"), "is-good", s.rep > 60);
+    cls($("rep"), "is-poor", s.rep < 40);
+    // The bar grows from the middle: right for good, left for bad.
+    const bar = $("rep-scale").firstChild;
+    bar.style.left = `${k < 0 ? s.rep : 50}%`;
+    bar.style.width = `${Math.abs(k) * 50}%`;
+    set($("rep-what"), pay < 2 ? "Deliver on time to build a good one." : k > 0 ? `Offers come easier and pay ${pay}% more. Chips cost ${pay}% less.` : `Offers are harder to get and pay ${pay}% less. Chips cost ${pay}% more.`);
+    hide($("rename-open"), s.over || s.rep >= 40);
+  }
   $("desk").addEventListener("click", (e) => {
     const b = e.target.closest("[data-do]");
     if (!b) return;
     const id = +b.closest(".offer").dataset.id;
-    if (b.dataset.do === "sign") R.sign(S(), id);
+    const first = waiting(S());
+    if (b.dataset.do === "sign") { if (R.sign(S(), id) && first) go("build"); }
     else R.pass(S(), id);
     render();
   });
@@ -122,28 +172,29 @@
   function renderSizes() {
     const s = S();
     const p = 10 ** Math.max(0, Math.floor(Math.log10(Math.max(1, s.best ?? 1))) - 1);
-    const list = [p, p * 10, p * 100];
+    const list = [p, p * 10];
     if (list.join() === sizes) return;
     sizes = list.join();
-    if (app.qty !== "need" && !list.includes(app.qty)) app.qty = list.reduce((a, b) => (Math.abs(b - app.qty) < Math.abs(a - app.qty) ? b : a));
+    if (typeof app.qty === "number" && !list.includes(app.qty)) app.qty = list.reduce((a, b) => (Math.abs(b - app.qty) < Math.abs(a - app.qty) ? b : a));
     const el = document.createElement("div");
     $("qty").replaceChildren(el);
-    Playset.choice(el, { label: "How much to order", value: app.qty, options: [{ id: "need", name: "What I need" }, ...list.map((n) => ({ id: n, name: mw(n) }))], onPick: (id) => { app.qty = id; render(); } });
+    Playset.choice(el, { label: "How much to order", value: app.qty, options: [{ id: "need", name: "Need" }, { id: "ahead", name: "Ahead" }, ...list.map((n) => ({ id: n, name: mw(n) }))], onPick: (id) => { app.qty = id; render(); } });
   }
   for (const part of R.PART_IDS) {
     const row = make(`<article class="part" data-part="${part}">
       <div class="head">${icon(part)}<h3>${C.PARTS[part].name}</h3><span class="mood"></span><b class="flag"></b></div>
       <div class="gauge"><div class="bar"><i class="got"></i><i class="soon"></i><i class="mark"></i></div>
       <p class="count"></p>
+      <button type="button" class="ps-btn--sm hurry" hidden></button>
       <button type="button" class="ps-btn--sm back" hidden></button></div>
-      <div class="ways">${Object.keys(C.OPTIONS).filter((id) => C.OPTIONS[id].part === part).map((id) => `<button type="button" class="way" data-opt="${id}"><b>${C.OPTIONS[id].verb}</b><span class="c1"></span><span class="c2"></span></button>`).join("")}</div>
+      <div class="ways">${Object.keys(C.OPTIONS).filter((id) => C.OPTIONS[id].part === part).map((id) => `<button type="button" class="way" data-opt="${id}"><span class="l1"><b>${C.OPTIONS[id].verb}</b><span class="c1"></span></span><span class="c2"></span></button>`).join("")}</div>
     </article>`);
     $("parts").append(row);
   }
   /** How many MW a tap on this would order. */
   function amount(s, id) {
-    if (app.qty !== "need") return app.qty;
-    const n = R.short(s, C.OPTIONS[id].part);
+    if (typeof app.qty === "number") return app.qty;
+    const n = app.qty === "ahead" ? R.ahead(s, id) : R.short(s, C.OPTIONS[id].part);
     return n ? Math.max(1, Math.min(n, R.wise(s, id))) : 0;
   }
   function renderBuild() {
@@ -161,9 +212,9 @@
       const mark = row.querySelector(".mark");
       hide(mark, !need);
       mark.style.left = `${(need / top) * 100}%`;
-      set(row.querySelector(".count"), `${mw(have)} here${soon ? `, ${mw(soon)} on the way` : ""}. Contracts need ${need ? mw(need) : "none yet"}.`);
+      set(row.querySelector(".count"), need ? (have ? `${mw(have)} of ${mw(need)}` : "") : have ? mw(have) : "Not needed yet");
       const flag = row.querySelector(".flag");
-      set(flag, short ? `Short ${mw(short)}` : need > have + 1e-6 ? "Waiting" : need ? "Covered" : "");
+      set(flag, short ? `Need ${mw(short)}` : need > have + 1e-6 ? "On the way" : need ? "Enough" : "");
       cls(row, "is-short", short > 0);
       if (part === "ram") {
         const m = row.querySelector(".mood");
@@ -171,76 +222,93 @@
         cls(m, "is-good", s.ram < 0.8);
         cls(m, "is-poor", s.ram > 1.35);
       }
-      for (const b of row.querySelectorAll(".way")) {
+      // Nothing to choose while there's enough.
+      const quiet = app.qty === "need" && !short;
+      hide(row.querySelector(".ways"), quiet);
+      if (!quiet) for (const b of row.querySelectorAll(".way")) {
         const id = b.dataset.opt;
         const open = R.open(s, id);
         hide(b, !open);
         if (!open) continue;
         const n = amount(s, id);
         const show = n || 1;
-        set(b.querySelector(".c1"), `${mw(show)} for ${money(show * R.costOf(s, id))}`);
-        set(b.querySelector(".c2"), `then ${money(show * R.runOf(s, id, s.own[id] + show))}/mo, in ${R.waitOf(s, id).toFixed(R.waitOf(s, id) < 9.95 ? 1 : 0).replace(".0", "")} mo`);
-        off(b, s.over || !n || n > (app.qty === "need" ? R.wise(s, id) : R.most(s, id)));
+        const wait = R.waitOf(s, id);
+        set(b.querySelector(".c1"), `${n && n === short && app.qty === "need" ? "" : `${mw(show)}, `}${money(show * R.costOf(s, id))}`);
+        set(b.querySelector(".c2"), `+${money(show * R.runOf(s, id, s.own[id] + show))} a month, here in ${months(wait)}`);
+        off(b, s.over || !n || n > (typeof app.qty === "string" ? R.wise(s, id) : R.most(s, id)));
+      }
+      const orders = s.orders.filter((o) => C.OPTIONS[o.opt].part === part).sort((x, y) => x.left - y.left);
+      const hurry = row.querySelector(".hurry");
+      hide(hurry, !orders.length || s.stage < 3);
+      if (orders.length) {
+        const can = orders.find(R.canChase);
+        const o = can ?? orders[0];
+        set(hurry, `${can ? "Hurry: " : ""}${mw(o.n)} in ${months(o.left)}`);
+        off(hurry, !can);
       }
       const lease = leaseOf(part);
       const n = lease ? R.spareLease(s, lease) : 0;
       const back = row.querySelector(".back");
       hide(back, !n);
-      if (n) set(back, `Hand back ${mw(n)} of leases, save ${money(n * R.runOf(s, lease))}/mo`);
+      if (n) set(back, `End ${mw(n)} of leases, save ${money(n * R.runOf(s, lease))} a month`);
     }
-    const list = s.orders.slice().sort((a, b) => a.left - b.left);
-    set($("orders-n"), list.length ? String(list.length) : "");
-    hide($("orders-empty"), list.length > 0);
-    sync($("orders"), list.slice(0, 8), (o) => make(`<div class="order">${icon(C.OPTIONS[o.opt].part)}<span class="what"></span><button type="button" class="ps-btn--sm">Hurry</button><i class="track"><i></i></i></div>`), (el, o) => {
-      set(el.querySelector(".what"), `${mw(o.n)} of ${C.PARTS[C.OPTIONS[o.opt].part].short}, ${months(o.left)}`);
-      const b = el.querySelector("button");
-      if (!b.hasAttribute("aria-label")) b.setAttribute("aria-label", `Hurry ${mw(o.n)} of ${C.PARTS[C.OPTIONS[o.opt].part].short}`);
-      off(b, !R.canChase(o));
-      el.querySelector(".track > i").style.transform = `scaleX(${1 - o.left / o.total})`;
-    });
+    hide($("all"), !s.up.buyer);
+    if (s.up.buyer) {
+      const plan = R.plan(s);
+      const lack = R.PART_IDS.some((p) => R.short(s, p));
+      set($("all-what"), plan.length ? money(plan.reduce((n, o) => n + o.cost, 0)) : lack ? "Not enough to spend" : "Nothing needed");
+      off($("all"), s.over || !plan.length);
+    }
+    hide($("qty"), (s.best ?? 0) < 5);
+    set($("qty-what"), app.qty === "ahead" ? "Extra of your own, for contracts to come and to replace leases." : "");
   }
   const leaseOf = (part) => Object.keys(C.OPTIONS).find((id) => C.OPTIONS[id].part === part && C.OPTIONS[id].lease);
+  let bought = 0;
   $("parts").addEventListener("click", (e) => {
     const s = S();
     const way = e.target.closest(".way");
     const back = e.target.closest(".back");
+    const hurry = e.target.closest(".hurry");
     if (way) {
+      // Choices close up once there's enough, so a quick second tap could land on the next part's.
+      if (performance.now() - bought < 300) return;
+      bought = performance.now();
       const n = amount(s, way.dataset.opt);
       if (R.order(s, way.dataset.opt, n)) say(`Ordered ${mw(n)} of ${C.PARTS[C.OPTIONS[way.dataset.opt].part].short}.`);
+      render();
+      if (!way.offsetParent) $("advice").focus({ preventScroll: true });
+      return;
+    }
+    if (hurry) {
+      const part = hurry.closest(".part").dataset.part;
+      const o = s.orders.filter((x) => C.OPTIONS[x.opt].part === part && R.canChase(x)).sort((x, y) => x.left - y.left)[0];
+      if (o) R.chase(s, o.id);
     } else if (back) {
       const id = leaseOf(back.closest(".part").dataset.part);
       R.handBack(s, id, R.spareLease(s, id));
     } else return;
     render();
   });
-  $("orders").addEventListener("click", (e) => {
-    const b = e.target.closest("button");
-    if (b) { R.chase(S(), +b.parentNode.dataset.id); renderBuild(); }
-  });
-
+  $("all").addEventListener("click", () => { if (R.orderAll(S())) say("Ordered everything you can."); render(); });
   /* ---------- money ---------- */
 
-  $("bills").innerHTML = ["Contracts", "Sold by the hour", "Late fees", "Running costs", "Interest"].map((x) => `<div><dt>${x}</dt><dd></dd></div>`).join("");
-  const lump = (s) => Math.max(1, (R.limit(s) - s.debt) / 4);
+  $("bills").innerHTML = ["Customers pay", "Late fees", "Running costs", "Interest", "Company worth", "Your share"].map((x) => `<div><dt>${x}</dt><dd></dd></div>`).join("");
   function renderMoney() {
     const s = S();
     const f = s.now;
     const rows = $("bills").querySelectorAll("dd");
-    [f.sales - f.spot, f.spot, -f.fines, -f.run, -f.interest].forEach((x, i) => { set(rows[i], money(x)); hide(rows[i].parentNode, i === 2 && !f.fines); });
-    const left = Math.max(0, R.limit(s) - s.debt);
-    const b = Math.min(left, lump(s));
-    set($("borrow"), b > 0.05 ? `Borrow ${money(b)}` : "Borrow");
-    off($("borrow"), s.over || b <= 0.05);
+    [f.sales, -f.fines, -f.run, -f.interest].forEach((x, i) => { set(rows[i], money(x)); hide(rows[i].parentNode, i === 1 && !f.fines); });
+    set(rows[4], money(R.worth(s)));
+    set(rows[5], `${Math.round(s.stake * 100)}%`);
     const r = Math.min(s.debt, Math.max(0, s.cash));
-    set($("repay"), r > 0.05 ? `Pay back ${money(r)}` : "Pay back");
+    set($("repay"), r > 0.05 ? `Pay back ${money(r)} of debt` : "Pay back debt");
     off($("repay"), s.over || r <= 0.05);
     const sells = R.canSell(s);
-    set($("sell"), sells ? `Sell a tenth of your shares for ${money(R.worth(s) * s.stake * 0.1)}` : "You can’t sell more shares safely");
+    set($("sell"), sells ? `Sell some shares for ${money(R.worth(s) * s.stake * 0.1)}` : "No more shares to sell safely");
     off($("sell"), !sells);
     const l = R.lender(s);
-    set($("terms"), `${l.name} asks ${+(l.rate * 100).toFixed(1)}% a year. You own ${Math.round(s.stake * 100)}% of the company, worth ${money(R.fortune(s))}.`);
+    set($("terms"), `You borrow as you spend, at ${+(l.rate * 100).toFixed(1)}% a year.`);
   }
-  $("borrow").addEventListener("click", () => { R.borrow(S(), lump(S())); render(); });
   $("repay").addEventListener("click", () => { R.repay(S(), S().cash); render(); });
   Playset.confirm($("sell"), { again: "Tap again to sell them", onConfirm: () => { R.sell(S()); render(); } });
 
@@ -284,13 +352,13 @@
       set(el.querySelector(".cost"), full ? "All hired" : money(R.hireCost(s, id)));
       off(el, s.over || full || R.hireCost(s, id) > R.room(s));
     });
-    const ups = Object.keys(C.UPGRADES).filter((id) => !s.up[id] && (s.best ?? 0) >= C.UPGRADES[id].at).map((id) => ({ id }));
+    const ups = Object.keys(C.UPGRADES).filter((id) => !s.up[id] && (s.best ?? 0) >= C.UPGRADES[id].at).slice(0, 4).map((id) => ({ id }));
     sync($("upgrades"), ups, ({ id }) => shopRow(id, C.UPGRADES[id].name, C.UPGRADES[id].what), (el, { id }) => {
       set(el.querySelector(".cost"), money(C.UPGRADES[id].cost));
       off(el, s.over || C.UPGRADES[id].cost > R.room(s));
     });
     const next = Object.values(C.UPGRADES).find((u) => u.at > (s.best ?? 0));
-    set($("nextup"), next ? `Next at ${mw(next.at)} running: ${next.name.toLowerCase()}.` : "");
+    set($("nextup"), next ? `More when you run ${mw(next.at)}.` : "");
     sync($("autos"), Object.keys(C.UPGRADES).filter((id) => C.UPGRADES[id].auto && s.up[id]).map((id) => ({ id })), ({ id }) => make(`<label class="ps-switch"><input type="checkbox" data-auto="${id}" />${{ cfo: "Pay down debt", coo: "Order what we need", cro: "Sign good offers" }[id]}</label>`), (el, { id }) => {
       const i = el.querySelector("input");
       if (i.checked !== s.auto[id]) i.checked = s.auto[id];
@@ -301,18 +369,22 @@
       cls(el, "is-done", s.goals[id] !== undefined);
       set(el.querySelector("em"), s.goals[id] === undefined ? "" : R.date(s.goals[id]));
     });
-    renderLog();
+    renderNews();
   }
   $("staff").addEventListener("click", (e) => { const b = e.target.closest(".item"); if (b) { R.hire(S(), b.dataset.id); render(); } });
   $("upgrades").addEventListener("click", (e) => { const b = e.target.closest(".item"); if (b) { const id = b.dataset.id; if (R.upgrade(S(), id)) say(`${C.UPGRADES[id].name}: done.`); render(); } });
   $("autos").addEventListener("change", (e) => { S().auto[e.target.dataset.auto] = e.target.checked; });
 
+  /** News worth a glance takes the advice line's place for a few seconds. Nothing is kept. */
+  let flash = "";
+  let flashUntil = 0;
   function tell(n) {
     switch (n.what) {
       case "arrived": return `${mw(n.n)} of ${C.PARTS[C.OPTIONS[n.opt].part].short} arrived.`;
       case "renewed": return `${n.name} renewed ${mw(n.mw)} at today’s price.`;
       case "ended": return `${n.name}’s contract ended, and they moved on.`;
-      case "quit": return `${n.name} got tired of waiting and left.`;
+      case "missed": return `You’re late for ${n.name}. Your reputation took a knock.`;
+      case "quit": return `${n.name} got tired of waiting and left. Your reputation took a knock.`;
       case "sold": return `You sold a tenth of your shares for ${money(n.n)}.`;
       case "rescue": return `You ran out of money. Investors put in ${money(n.n)} and took a quarter of your shares.`;
       case "fired": return "The board thanked you for your service.";
@@ -322,15 +394,16 @@
     return "";
   }
   let logged = "";
-  function renderLog() {
+  function renderNews() {
     const s = S();
     const top = s.news[0];
     const key = top ? `${top.t} ${top.what} ${s.news.length} ${top.n ?? ""}${top.id ?? ""}` : "none";
     if (key === logged) return;
     const first = logged === "";
     logged = key;
-    $("log").innerHTML = s.news.map((n) => `<li><span>${R.date(n.t)}</span> ${esc(tell(n))}</li>`).join("");
-    if (!first && top && top.what !== "arrived") say(tell(top));
+    if (first || !top || top.what === "arrived") return;
+    say(tell(top));
+    if (["missed", "quit", "ended", "goal"].includes(top.what) || top.after) { flash = tell(top); flashUntil = performance.now() + 4500; }
   }
   const say = (text) => set($("say"), text);
 
@@ -349,21 +422,23 @@
   /** One line on what to do next, for anyone who's not sure. */
   function advice(s) {
     if (s.over) return "";
-    if (waiting(s) && s.desk.some((o) => o.name === "Your old roommate")) return "You have $10 million and an office with one chair. Your old roommate needs a megawatt: sign the contract and the clock starts.";
-    if (!app.speed) return "Paused. You can still sign, order and hire.";
+    if (waiting(s)) return s.desk.length ? "Your old roommate needs computers for a chatbot. It’s a start." : "Tap Pitch until someone makes an offer.";
+    if (!app.speed) return "Paused. You can still sign and order.";
     const need = R.PART_IDS.filter((p) => R.short(s, p));
-    const names = (list) => list.map((p) => C.PARTS[p].short).join(list.length > 2 ? ", " : " and ").replace(/, ([^,]*)$/, " and $1");
-    if (!s.books.length && s.desk.length) return "Sign a contract. Lenders will lend against it.";
-    if (!s.books.length) return "Pitch until someone makes an offer.";
+    if (s.goals.live === undefined) {
+      if (need.length) return need.length === 5 ? "Order one of each." : `${need.length} more to order.`;
+      return "It’s all on the way. Pitch for your next customer.";
+    }
+    if (!s.books.length) return s.desk.length ? "Sign someone." : "Pitch for a customer.";
     const months = s.now.profit < 0 ? R.room(s) / -s.now.profit : 99;
-    if (months < 4) return `At this rate your money lasts ${months < 1 ? "less than a month" : months < 2 ? "a month or so" : `${Math.floor(months)} months`}. Sign something, sell shares, or hand back leases.`;
+    if (months < 4) return "You’re almost out of money. Sign someone, sell shares, or end some leases.";
     const late = s.books.filter((c) => c.due <= s.t && c.served < 0.995).length;
-    if (need.length) return `${late ? `${late === 1 ? "A contract is" : `${late} contracts are`} late. ` : ""}You’re short of ${names(need)}.${need.every((p) => !Object.keys(C.OPTIONS).some((id) => C.OPTIONS[id].part === p && R.open(s, id) && R.wise(s, id) >= 1)) ? " What money you have left has to cover the bills." : ""}`;
-    if (late) return "You’re late with a contract, but what it needs is on the way. Hurry the orders along.";
-    if (s.orders.length && s.books.some((c) => c.served < 0.995)) return "Everything you need is on the way. Hurry it along, or find the next customer.";
-    if (s.own.gpuLease >= 1 && s.now.profit > 0 && R.wise(s, "gpuBuy") >= s.own.gpuLease) return "Every contract is covered, but you still lease GPUs. Pick a size, buy your own, then hand the leases back.";
-    if (s.desk.length) return "Every contract is covered. Time to sign another.";
-    return "Every contract is covered. Pitch for more.";
+    if (need.length) return `${late ? "You’re late! " : ""}Build ${need.length === 5 ? "all five parts" : need.map((p) => C.PARTS[p].short).join(", ").replace(/, ([^,]*)$/, " and $1")} for your contracts.`;
+    if (late) return "You’re late! Hurry your orders.";
+    if (s.desk.some((o) => o.big)) return "Someone enormous has called. Can you build it in time?";
+    if (s.own.gpuLease >= 1 && s.now.profit > 0 && R.wise(s, "gpuBuy") >= s.own.gpuLease) return "Leases are eating your profit. Under Build, choose Ahead and buy your own GPUs.";
+    if (s.desk.length) return "You have what you need. Sign someone.";
+    return "You have what you need. Pitch for more.";
   }
 
   /** The clock waits for the first contract, so there's time to look around. */
@@ -373,20 +448,26 @@
     const s = S();
     if (!s) return;
     set($("date"), R.date(s.t));
-    set($("s-cash"), money(s.cash));
+    // The game opens up as it goes: an offer, building, pitching, money, then hiring. It never closes again.
+    const live = s.goals.live;
+    s.stage = Math.max(s.stage ?? 0, waiting(s) ? 0 : live !== undefined ? (s.t >= live + 1.5 ? 4 : 3) : s.t >= 3 || !R.PART_IDS.some((p) => R.short(s, p)) ? 2 : 1);
+    if ($("game").dataset.stage !== String(s.stage)) $("game").dataset.stage = s.stage;
+    set($("s-room"), money(R.room(s)));
     set($("s-debt"), money(s.debt));
     set($("s-profit"), (s.now.profit > 0 ? "+" : "") + money(s.now.profit));
     cls($("s-profit"), "is-good", s.now.profit > 0);
     cls($("s-profit"), "is-poor", s.now.profit < 0);
-    set($("s-room"), money(Math.max(0, R.limit(s) - s.debt)));
-    set($("s-worth"), money(R.worth(s)));
-    set($("advice"), advice(s));
+    set($("name"), s.name ?? "ChipBraid");
     renderSell();
+    renderRep();
     renderBuild();
     renderMoney();
     renderSea();
     renderGrow();
     renderBanner();
+    renderTabs();
+    renderTip();
+    set($("advice"), tip || s.over ? "" : performance.now() < flashUntil ? flash : app.set.advice ? advice(s) : ""); // one thing to read at a time
   }
 
   /* Something that needs an answer, or the end. */
@@ -400,10 +481,10 @@
       shown = what;
       if (!what) $("banner").replaceChildren();
       else if (what === "over") {
-        $("banner").innerHTML = `<section class="card is-over"><h2 tabindex="-1">The board has replaced you as CEO</h2><p>The new one says ChipBraid will “return to its roots”. You lasted until ${R.date(s.t)}, reached ${mw(s.best)}, and leave with ${money(R.fortune(s))} in shares.</p><p>Next time, sign a contract before you buy, and swap leases for things you own before the rent adds up.</p><button type="button" class="ps-btn--primary" data-end="again">Found another company</button></section>`;
+        $("banner").innerHTML = `<section class="card is-over"><h2 tabindex="-1">The board has replaced you as CEO</h2><p>The new one says ${esc(s.name ?? "ChipBraid")} will “return to its roots”. You lasted until ${R.date(s.t)}, reached ${mw(s.best)}, and leave with ${money(R.fortune(s))} in shares.</p><p>Next time, buy sooner and lease less.</p><button type="button" class="ps-btn--primary" data-end="again">Found another company</button></section>`;
       } else if (what === "won") {
         if (app.best === null || s.goals.trillion < app.best) app.best = s.goals.trillion;
-        $("banner").innerHTML = `<section class="card is-won"><h2 tabindex="-1">ChipBraid is worth a trillion dollars</h2><p>It took until ${R.date(s.goals.trillion)}. At the worst of it you were ${money(-s.deepest)} under water. Your ${Math.round(s.stake * 100)}% is worth ${money(R.fortune(s))}, and your old roommate would like to talk about the friends and family rate.</p><div class="ps-row ps-row--start"><button type="button" class="ps-btn--primary" data-end="on">Keep going</button><button type="button" data-end="again">Found another company</button></div></section>`;
+        $("banner").innerHTML = `<section class="card is-won"><h2 tabindex="-1">${esc(s.name ?? "ChipBraid")} is worth a trillion dollars</h2><p>It took until ${R.date(s.goals.trillion)}. At the worst of it you were ${money(-s.deepest)} under water. Your ${Math.round(s.stake * 100)}% is worth ${money(R.fortune(s))}, and your old roommate would like to talk about the friends and family rate.</p><div class="ps-row ps-row--start"><button type="button" class="ps-btn--primary" data-end="on">Keep going</button><button type="button" data-end="again">Found another company</button></div></section>`;
         save();
       } else if (what[0] === "r") {
         $("banner").innerHTML = `<section class="card is-over"><h2 tabindex="-1">You ran out of money</h2><p>New investors put in ${money(s.rescued)} and took a quarter of your shares. You own ${Math.round(s.stake * 100)}% now. Under 20%, the board replaces you.</p><button type="button" data-end="told">Understood</button></section>`;
@@ -417,6 +498,7 @@
     }
     if (s.event && what[0] === "e") {
       $("banner").querySelector(".track > i").style.transform = `scaleX(${Math.max(0, (s.event.until - s.t) / 2.5)})`;
+      hide($("banner").querySelector(".track"), app.set.pause);
       C.EVENTS[s.event.id].choices.forEach((c, i) => off($("banner").querySelector(`[data-answer="${i}"]`), !!c.can && !c.can(s, s.event, k)));
     }
   }
@@ -431,7 +513,87 @@
     render();
   });
 
-  const tabs = Playset.choice($("tabs"), { label: "What to look at", value: app.tab, options: [{ id: "sell", name: "Sell" }, { id: "build", name: "Build" }, { id: "money", name: "Money" }, { id: "grow", name: "Grow" }], onPick: (id) => { app.tab = id; $("game").dataset.tab = id; save(); } });
+  const tabs = Playset.choice($("tabs"), { label: "What to look at", value: app.tab, options: [{ id: "sell", name: "Sell" }, { id: "build", name: "Build" }, { id: "money", name: "Money" }, { id: "grow", name: "Grow" }], onPick: (id) => go(id) });
+  function go(id) { app.tab = id; tabs.set(id); $("game").dataset.tab = id; save(); render(); scrollTo(0, 0); }
+  // Each tab has a picture, and a count of what's waiting there.
+  const TAB = {
+    sell: '<path d="M4 5h16v11H9l-5 4z" /><path d="M8.5 10.5h7" />',
+    build: ICON.space,
+    money: '<path d="M3 17l5.5-6 4 3.5L21 6" /><path d="M15.5 6H21v5.5" />',
+    grow: '<circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M19 8v6M16 11h6" />',
+  };
+  [...$("tabs").children].forEach((b, i) => {
+    const id = Object.keys(TAB)[i];
+    b.innerHTML = `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TAB[id]}</svg><span>${b.textContent}</span><b class="badge" hidden></b>`;
+  });
+  function renderTabs() {
+    const s = S();
+    const room = R.budget(s);
+    const n = [
+      s.desk.length,
+      R.PART_IDS.filter((p) => R.short(s, p)).length,
+      0,
+      Object.keys(C.UPGRADES).filter((id) => !s.up[id] && (s.best ?? 0) >= C.UPGRADES[id].at).slice(0, 4).filter((id) => C.UPGRADES[id].cost <= room).length,
+    ];
+    const what = [["offer", "offers"], ["part short", "parts short"], ["", ""], ["upgrade you can afford", "upgrades you can afford"]];
+    [...$("tabs").children].forEach((b, i) => {
+      const badge = b.querySelector(".badge");
+      hide(badge, !n[i]);
+      if (badge.dataset.n !== String(n[i])) { badge.dataset.n = n[i]; badge.innerHTML = `${n[i]}<span class="ps-sr-only"> ${what[i][n[i] === 1 ? 0 : 1]}</span>`; }
+    });
+  }
+  /* ---------- tips ----------
+     A line or two the first time each new thing turns up, and never again. */
+  const TIPS = [
+    { id: "build", tab: "build", at: ".part.is-short .ways", when: (s) => s.stage >= 1, past: (s) => s.stage >= 2, name: "Build it", text: "Every contract needs all five parts. Leasing is cheap today. Buying is cheap every month after." },
+    { id: "pitch", tab: "sell", at: "#pitch", when: (s) => s.stage >= 2, past: (s) => s.desk.length || s.books.length > 1 || s.stage > 2, name: "Find more customers", text: "Your parts are on the way. Tap Pitch for the next offer, and sign what you can build in time." },
+    { id: "low", tab: "money", at: "#sell", when: (s) => s.stage >= 3 && s.now.profit < 0 && R.room(s) / -s.now.profit < 5, name: "Money’s running low", text: "Selling shares brings in cash. If you run out, investors save you and take a quarter of the company." },
+    { id: "money", tab: "money", at: ".sea", when: (s) => s.stage >= 3, name: "You’re live!", text: "Money’s coming in. The chart is your cash less your debt. Being under water for years is normal." },
+    { id: "grow", tab: "grow", at: "#staff", when: (s) => s.stage >= 4, name: "Get some help", text: "Hire people and buy upgrades here. More turn up as you grow." },
+    { id: "rename", tab: "sell", at: "#rename-open", when: (s) => s.stage >= 4 && s.rep < 30, name: "A bad name", text: "You can pay to rename the company. Everyone forgets, and your reputation starts over." },
+    { id: "rep", tab: "sell", at: "#rep", when: (s) => s.stage >= 4 && (Math.abs(s.rep - 50) > 8 || s.t > s.goals.live + 4), name: "Your reputation", text: "Deliver on time and offers get better and chips get cheaper. Miss a date and it’s the reverse." },
+    { id: "hurry", tab: "build", at: ".hurry:not([hidden])", when: (s) => s.stage >= 4 && s.orders.some(R.canChase), name: "Hurry", text: "Tap Hurry, up to three times, to get an order here sooner." },
+    { id: "jobs", tab: "sell", at: ".offer .job", when: (s) => s.stage >= 4 && s.desk.some((o) => o.job !== "chat"), name: "Customers differ", text: "The corner of an offer shows what it needs extra of: GPUs, CPUs or RAM." },
+    { id: "back", tab: "build", at: ".back:not([hidden])", when: (s) => R.PART_IDS.some((p) => leaseOf(p) && R.spareLease(s, leaseOf(p)) > 0), name: "Spare leases", text: "You have more than you need. End a lease and you stop paying for it." },
+    { id: "ahead", tab: "build", at: "#qty", when: (s) => (s.best ?? 0) >= 5, name: "Build ahead", text: "Need orders just enough. Ahead orders extra of your own, so slow, cheap things are ready in time." },
+    { id: "big", tab: "sell", at: ".offer.is-big", when: (s) => s.desk.some((o) => o.big), past: (s) => !s.desk.some((o) => o.big), name: "A giant calls", text: "It’s a lot to build, and it pays well. Passing is fine: another will call." },
+    { id: "auto", tab: "grow", at: "#autos", when: (s) => Object.keys(C.UPGRADES).some((id) => C.UPGRADES[id].auto && s.up[id]), name: "It runs itself", text: "Your new hire is at work. The switch under Grow turns that off." },
+  ];
+  let tip = null;
+  let quiet = 0; // when the next tip may come, so they don't arrive in a pile
+  function renderTip() {
+    const s = S();
+    // A game from before there were tips already knows most of this.
+    app.tips ??= Object.fromEntries(TIPS.filter((t) => s.t > 1 && !["ahead", "big", "rep", "rename"].includes(t.id) && t.when(s)).map((t) => [t.id, 1]));
+    if (tip?.past?.(s)) read();
+    const busy = s.over || shown !== "" || !app.set.tips;
+    const next = busy ? null : tip ?? (performance.now() < quiet ? null : TIPS.find((t) => !app.tips[t.id] && t.when(s) && !t.past?.(s)) ?? null);
+    if (next && next !== tip) say(`${next.name}. ${next.text}`);
+    if (busy) tip = null;
+    else tip = next;
+    const el = $("tip");
+    if (!tip && el.contains(document.activeElement)) $("advice").focus({ preventScroll: true });
+    hide(el, !tip);
+    if (tip) {
+      set($("tip-name"), tip.name);
+      set($("tip-text"), tip.text);
+      set($("tip-ok"), elsewhere() ? "Show me" : "Got it");
+    }
+    // Point at the thing itself, or at the tab it's under.
+    const target = !tip ? null : elsewhere() ? $("tabs").children[Object.keys(TAB).indexOf(tip.tab)] : document.querySelector(tip.at);
+    for (const x of document.querySelectorAll(".is-new")) if (x !== target) x.classList.remove("is-new");
+    if (target) cls(target, "is-new", true);
+  }
+  const elsewhere = () => tip.tab !== app.tab && $("tabs").checkVisibility();
+  function read() { app.tips[tip.id] = 1; tip = null; quiet = performance.now() + 5000; save(); }
+  $("tip-ok").addEventListener("click", () => {
+    if (!tip) return;
+    if (elsewhere()) {
+      go(tip.tab);
+      document.querySelector(tip.at)?.scrollIntoView({ block: "center" });
+    } else { read(); render(); }
+  });
+
   $("game").dataset.tab = app.tab;
   for (const h of document.querySelectorAll("#game .cols h2")) h.tabIndex = -1;
 
@@ -445,6 +607,7 @@
     app.tab = "sell";
     tabs.set("sell");
     $("game").dataset.tab = "sell";
+    tip = null;
     if (!app.speed) setSpeed(1);
     show();
   }
@@ -452,12 +615,63 @@
     begin();
     $("advice").focus({ preventScroll: true });
   }
-  Playset.confirm($("again"), { again: "Tap again to start over", when: () => S().goals.sign !== undefined && !S().over, onConfirm: again });
+
+  /* ---------- settings, starting over, and a new name ---------- */
+
+  const settings = Playset.help($("settings"), { opener: $("gear") });
+  const sure = Playset.help($("sure"), { opener: $("gear") });
+  const naming = Playset.help($("rename"));
+  $("prefs").innerHTML = Object.keys(PREFS).map((id) => `<label class="ps-switch"><span><b>${PREFS[id].name}</b><small>${PREFS[id].what}</small></span><input type="checkbox" data-pref="${id}" ${app.set[id] ? "checked" : ""} /></label>`).join("");
+  $("prefs").addEventListener("change", (e) => { app.set[e.target.dataset.pref] = e.target.checked; save(); render(); });
+  $("gear").addEventListener("click", () => settings.open());
+  $("again").addEventListener("click", () => {
+    const s = S();
+    settings.close();
+    if (waiting(s) || s.over) return again(); // nothing to lose
+    set($("sure-what"), `You’ll lose ${s.name ?? "ChipBraid"}: ${R.date(s.t)}, ${mw(s.now.live)} running, worth ${money(R.worth(s))}.`);
+    sure.open();
+    $("stay").focus();
+  });
+  $("stay").addEventListener("click", () => sure.close());
+  $("wipe").addEventListener("click", () => { sure.close(); again(); });
+
+  function ideas() {
+    const now = [...$("names").children].map((b) => b.textContent);
+    const left = C.NAMES.filter((n) => n !== S().name && !now.includes(n));
+    const pick = Array.from({ length: 4 }, () => left.splice(Math.floor(Math.random() * left.length), 1)[0]);
+    $("names").innerHTML = pick.map((n) => `<button type="button" class="ps-btn--sm">${n}</button>`).join("");
+  }
+  const checkName = () => off($("rename-go"), !$("new-name").value.trim() || R.renameCost(S()) > R.room(S()));
+  $("rename-open").addEventListener("click", () => {
+    const s = S();
+    const cost = R.renameCost(s);
+    $("new-name").value = "";
+    ideas();
+    set($("rename-what"), cost > R.room(s) ? `It costs ${money(cost)}, and you only have ${money(R.room(s))} to spend.` : "Nobody will remember a thing. Your reputation goes back to fair.");
+    set($("rename-go"), `Rename for ${money(cost)}`);
+    checkName();
+    naming.open();
+  });
+  $("more-names").addEventListener("click", ideas);
+  $("names").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { $("new-name").value = b.textContent; checkName(); } });
+  $("new-name").addEventListener("input", checkName);
+  $("rename-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!R.rename(S(), $("new-name").value)) return;
+    naming.close();
+    save();
+    flash = `You’re ${S().name} now. Make it count.`;
+    flashUntil = performance.now() + 4500;
+    say(flash);
+    render();
+    $("advice").focus({ preventScroll: true });
+  });
 
   function show() {
     drawn = logged = sizes = "";
     shown = "?";
     app.qty = "need";
+    flashUntil = 0;
     set($("best"), app.best === null ? "" : `Your fastest trillion: ${R.date(app.best)}.`);
     render();
     save();
@@ -479,8 +693,10 @@
     last = at;
     const s = S();
     if (!s || !app.speed || s.over || waiting(s) || document.hidden || document.querySelector("dialog[open]")) return;
+    if (app.set.pause && s.event) return;
     owed += (gone * app.speed) / MONTH;
-    while (owed >= 0.01) { R.step(s, Math.min(owed, 0.05)); owed -= Math.min(owed, 0.05); }
+    while (owed >= 0.01) {
+      if (app.set.pause && s.event) { owed = 0; scrollTo(0, 0); break; } R.step(s, Math.min(owed, 0.05)); owed -= Math.min(owed, 0.05); }
     render();
     if (at - savedAt > 5000) { savedAt = at; save(); }
   }, 100);

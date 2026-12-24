@@ -75,8 +75,9 @@ section("being late", () => {
   pass(s, 2.1);
   near("a fee after", s.now.fines, 10 * R.LATE);
   const rep = s.rep;
+  check("and your reputation takes a knock", rep < 45, rep);
   pass(s, 1);
-  check("and your name suffers", s.rep < rep - 5, [rep, s.rep]);
+  check("which gets worse while they wait", s.rep < rep - 3, [rep, s.rep]);
   eq("the time left doesn’t run while nothing’s served", c.left, 12);
   pass(s, 10);
   eq("in the end they leave", s.books.length, 0);
@@ -84,7 +85,7 @@ section("being late", () => {
 
 section("buying", () => {
   const s = rich(0, 100);
-  eq("GPUs for 13 each", R.most(s, "gpuBuy"), 7);
+  eq("GPUs for 13 each", R.most(s, "gpuBuy"), 8);
   eq("you can’t order more than you can pay for", R.order(s, "gpuBuy", 9), false);
   check("order two", R.order(s, "gpuBuy", 2));
   eq("paid now", s.cash, 74);
@@ -94,8 +95,8 @@ section("buying", () => {
   eq("orders at the same moment travel together", s.orders.map((o) => o.n), [3]);
   let hurried = 0;
   while (R.chase(s, s.orders[0].id)) hurried++;
-  eq("hurrying helps ten times", hurried, 10);
-  near("and cuts two fifths off", s.orders[0].left, 3 * 0.6);
+  eq("hurrying helps three times", hurried, 3);
+  near("and cuts two fifths off", s.orders[0].left, 3 * 0.58);
   pass(s, 1.9);
   eq("it arrives", [R.have(s, "gpu"), s.orders.length], [3, 0]);
   eq("locked until you have the upgrade", R.order(s, "reactor", 1), false);
@@ -154,6 +155,47 @@ section("running out", () => {
   eq("no more pitching", (R.click(s), s.desk.length), 0);
 });
 
+section("the first contract", () => {
+  // Whatever mix a new founder picks, in whatever order, and however long they dither, they can pay for all five parts.
+  const ways = R.PART_IDS.map((p) => Object.keys(C.OPTIONS).filter((id) => C.OPTIONS[id].part === p && !C.OPTIONS[id].needs));
+  const mixes = ways.reduce((all, w) => all.flatMap((m) => w.map((id) => [...m, id])), [[]]);
+  for (const wait of [0, 0.3]) for (const back of [false, true]) {
+    const stuck = mixes.filter((mix) => {
+      const s = R.found(7);
+      R.sign(s, s.desk[0].id);
+      return !(back ? mix.slice().reverse() : mix).every((id) => { pass(s, wait); const n = R.short(s, C.OPTIONS[id].part); return R.wise(s, id) >= n && R.order(s, id, n); });
+    });
+    eq(`every one of ${mixes.length} mixes can be paid for (${wait} months between${back ? ", backward" : ""})`, stuck, []);
+  }
+});
+
+section("reputation", () => {
+  const at = (rep) => { const s = rich(0, 100); s.rep = rep; return s; };
+  for (const [what, of] of [["what customers pay", R.favor], ["what chips cost", R.deal], ["how fast offers come", (s) => { R.click(s); return s.pitch * R.pitches(s); }]]) {
+    const [bad, fair, good] = [10, 50, 90].map((rep) => of(at(rep)));
+    near(`${what}: fair makes no difference`, fair, 1);
+    near(`${what}: good helps as much as bad hurts`, good - fair, fair - bad);
+  }
+  check("chips cost less with a good one", R.costOf(at(90), "gpuBuy") < R.costOf(at(10), "gpuBuy"));
+  eq("but power costs the same", R.costOf(at(90), "grid"), R.costOf(at(10), "grid"));
+  const kept = rich(20);
+  contract(kept, { mw: 5, due: 2 });
+  R.step(kept, 0.05);
+  check("being on time helps", kept.rep > 52, kept.rep);
+  const s = at(20);
+  const cost = R.renameCost(s);
+  eq("no name, no change", R.rename(s, "   "), false);
+  eq("a new name", [R.rename(s, "  Snore   Weave  "), s.name, s.rep], [true, "Snore Weave", 50]);
+  near("is paid for", s.cash, 100 - cost);
+  eq("and isn’t for sale while yours is fair", R.rename(s, "Nebulous"), false);
+  s.rep = 20;
+  check("the next one costs more", R.renameCost(s) > cost * 1.3);
+  s.cash = 0;
+  s.debt = 1e6;
+  eq("and takes money", R.rename(s, "Nebulous"), false);
+  check("a long one is cut", R.rename(at(20), "x".repeat(50)) && C.NAMES.every((n) => n.length <= 20));
+});
+
 section("things that happen", () => {
   for (const id in C.EVENTS) {
     const e = C.EVENTS[id];
@@ -163,6 +205,7 @@ section("things that happen", () => {
       s.staff.engineers = 2;
       contract(s, { mw: 10, months: 30 });
       R.step(s, 0.05);
+      R.order(s, "gpuBuy", 2);
       check(`${id} can happen`, !e.if || e.if(s));
       s.event = { id, until: s.t + 1, ...e.size(s, R.kit(s)) };
       const words = [e.title, e.text(s.event, R.kit(s)), e.choices[i].name, e.choices[i].tip(s.event, R.kit(s))].join(" ");

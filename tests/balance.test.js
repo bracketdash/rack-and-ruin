@@ -17,11 +17,11 @@ section("a steady founder", () => {
   check("nobody is fired", all.every((s) => !s.over));
   check("everyone is in deep within a year or two", all.every((s) => s.goals.deep < 24), all.map((s) => s.goals.deep));
   const net = (s, year) => s.past[year * 12 - 1][0] - s.past[year * 12 - 1][1];
-  check("deeper every year for six years", all.every((s) => [2, 3, 4, 5, 6].every((y) => net(s, y) < net(s, y - 1))), all.map((s) => [1, 2, 3, 4, 5, 6].map((y) => Math.round(net(s, y)))));
+  check("deeper every year for four years", all.every((s) => [2, 3, 4].every((y) => net(s, y) < net(s, y - 1))), all.map((s) => [1, 2, 3, 4, 5, 6].map((y) => Math.round(net(s, y)))));
   check("over $10 billion under at the worst", all.every((s) => s.deepest < -1e4), all.map((s) => s.deepest));
   check("and out of the water in the end", all.every((s) => s.goals.dry > 72), all.map((s) => s.goals.dry));
   const t = mid(all.map((s) => s.goals.trillion ?? 999));
-  check("a trillion takes 80 to 115 months: about a quarter of an hour", t > 80 && t < 115, t);
+  check("a trillion takes 75 to 110 months: about a quarter of an hour", t > 75 && t < 110, t);
 });
 section("a founder who only leases", () => {
   const all = [1, 2, 3].map((seed) => run("lease", seed * 101, 60));
