@@ -7,10 +7,9 @@
   const KEY = "rack-and-ruin";
   const MONTH = 10; // seconds in a month at normal speed
   const { money, mw } = R;
-  const IDEAS = ["Hot Aisle", "Cumulus & Sons", "Big Warm Room", "Probably Compute", "Rackety", "Fan Noise", "Second Mortgage Cloud", "Megawatt Season"];
 
   const saved = Playset.store.read(KEY, {});
-  const app = { s: saved.s?.v === 1 ? saved.s : null, name: String(saved.name || ""), speed: [0, 1, 2, 3].includes(saved.speed) ? saved.speed : 1, qty: "need", tab: ["sell", "build", "money", "grow"].includes(saved.tab) ? saved.tab : "sell", best: saved.best ?? null, told: saved.told ?? 0, won: !!saved.won };
+  const app = { s: saved.s?.v === 1 ? saved.s : null, speed: [0, 1, 2, 3].includes(saved.speed) ? saved.speed : 1, qty: "need", tab: ["sell", "build", "money", "grow"].includes(saved.tab) ? saved.tab : "sell", best: saved.best ?? null, told: saved.told ?? 0, won: !!saved.won };
   const save = () => Playset.store.write(KEY, app);
 
   /* ---------- drawing without rebuilding ----------
@@ -350,6 +349,7 @@
   /** One line on what to do next, for anyone who's not sure. */
   function advice(s) {
     if (s.over) return "";
+    if (waiting(s) && s.desk.some((o) => o.name === "Your old roommate")) return "You have $10 million and an office with one chair. Your old roommate needs a megawatt: sign the contract and the clock starts.";
     if (!app.speed) return "Paused. You can still sign, order and hire.";
     const need = R.PART_IDS.filter((p) => R.short(s, p));
     const names = (list) => list.map((p) => C.PARTS[p].short).join(list.length > 2 ? ", " : " and ").replace(/, ([^,]*)$/, " and $1");
@@ -365,6 +365,9 @@
     if (s.desk.length) return "Every contract is covered. Time to sign another.";
     return "Every contract is covered. Pitch for more.";
   }
+
+  /** The clock waits for the first contract, so there's time to look around. */
+  const waiting = (s) => s.t === 0 && s.goals.sign === undefined;
 
   function render() {
     const s = S();
@@ -397,10 +400,10 @@
       shown = what;
       if (!what) $("banner").replaceChildren();
       else if (what === "over") {
-        $("banner").innerHTML = `<section class="card is-over"><h2 tabindex="-1">The board has replaced you as CEO</h2><p>The new one says ${esc(app.name)} will “return to its roots”. You lasted until ${R.date(s.t)}, reached ${mw(s.best)}, and leave with ${money(R.fortune(s))} in shares.</p><p>Next time, sign a contract before you buy, and swap leases for things you own before the rent adds up.</p><button type="button" class="ps-btn--primary" data-end="again">Found another company</button></section>`;
+        $("banner").innerHTML = `<section class="card is-over"><h2 tabindex="-1">The board has replaced you as CEO</h2><p>The new one says ChipBraid will “return to its roots”. You lasted until ${R.date(s.t)}, reached ${mw(s.best)}, and leave with ${money(R.fortune(s))} in shares.</p><p>Next time, sign a contract before you buy, and swap leases for things you own before the rent adds up.</p><button type="button" class="ps-btn--primary" data-end="again">Found another company</button></section>`;
       } else if (what === "won") {
         if (app.best === null || s.goals.trillion < app.best) app.best = s.goals.trillion;
-        $("banner").innerHTML = `<section class="card is-won"><h2 tabindex="-1">${esc(app.name)} is worth a trillion dollars</h2><p>It took until ${R.date(s.goals.trillion)}. At the worst of it you were ${money(-s.deepest)} under water. Your ${Math.round(s.stake * 100)}% is worth ${money(R.fortune(s))}, and your old roommate would like to talk about the friends and family rate.</p><div class="ps-row ps-row--start"><button type="button" class="ps-btn--primary" data-end="on">Keep going</button><button type="button" data-end="again">Found another company</button></div></section>`;
+        $("banner").innerHTML = `<section class="card is-won"><h2 tabindex="-1">ChipBraid is worth a trillion dollars</h2><p>It took until ${R.date(s.goals.trillion)}. At the worst of it you were ${money(-s.deepest)} under water. Your ${Math.round(s.stake * 100)}% is worth ${money(R.fortune(s))}, and your old roommate would like to talk about the friends and family rate.</p><div class="ps-row ps-row--start"><button type="button" class="ps-btn--primary" data-end="on">Keep going</button><button type="button" data-end="again">Found another company</button></div></section>`;
         save();
       } else if (what[0] === "r") {
         $("banner").innerHTML = `<section class="card is-over"><h2 tabindex="-1">You ran out of money</h2><p>New investors put in ${money(s.rescued)} and took a quarter of your shares. You own ${Math.round(s.stake * 100)}% now. Under 20%, the board replaces you.</p><button type="button" data-end="told">Understood</button></section>`;
@@ -423,7 +426,7 @@
     if (b.dataset.answer) R.answer(S(), +b.dataset.answer);
     else if (b.dataset.end === "on") app.won = true;
     else if (b.dataset.end === "told") app.told = S().rescues;
-    else return leave();
+    else return again();
     save();
     render();
   });
@@ -434,9 +437,8 @@
 
   /* ---------- starting and stopping ---------- */
 
-  $("found").addEventListener("submit", (e) => {
-    e.preventDefault();
-    app.name = $("name").value.trim() || $("name").placeholder;
+  /** A new ChipBraid, from the first day. */
+  function begin() {
     app.s = R.found(Math.floor(Math.random() * 2 ** 31));
     app.won = false;
     app.told = 0;
@@ -445,28 +447,19 @@
     $("game").dataset.tab = "sell";
     if (!app.speed) setSpeed(1);
     show();
-    $("advice").focus({ preventScroll: true });
-  });
-  function leave() {
-    app.s = null;
-    save();
-    show();
-    $("start-title").focus({ preventScroll: true });
   }
-  Playset.confirm($("again"), { again: "Tap again to leave this company", when: () => S() && !S().over, onConfirm: leave });
+  function again() {
+    begin();
+    $("advice").focus({ preventScroll: true });
+  }
+  Playset.confirm($("again"), { again: "Tap again to start over", when: () => S().goals.sign !== undefined && !S().over, onConfirm: again });
 
   function show() {
-    const on = !!S();
-    $("start").hidden = on;
-    $("game").hidden = !on;
     drawn = logged = sizes = "";
     shown = "?";
     app.qty = "need";
-    if (on) { set($("company"), app.name); render(); } else {
-      $("name").value = app.name;
-      $("name").placeholder = IDEAS[Math.floor(Math.random() * IDEAS.length)];
-      set($("best"), app.best === null ? "" : `Your fastest trillion: ${R.date(app.best)}.`);
-    }
+    set($("best"), app.best === null ? "" : `Your fastest trillion: ${R.date(app.best)}.`);
+    render();
     save();
     scrollTo(0, 0);
   }
@@ -485,7 +478,7 @@
     const gone = Math.min(0.3, (at - last) / 1000);
     last = at;
     const s = S();
-    if (!s || !app.speed || s.over || document.hidden || document.querySelector("dialog[open]")) return;
+    if (!s || !app.speed || s.over || waiting(s) || document.hidden || document.querySelector("dialog[open]")) return;
     owed += (gone * app.speed) / MONTH;
     while (owed >= 0.01) { R.step(s, Math.min(owed, 0.05)); owed -= Math.min(owed, 0.05); }
     render();
@@ -494,6 +487,6 @@
   document.addEventListener("visibilitychange", () => { if (document.hidden) save(); });
   addEventListener("pagehide", save);
 
-  try { show(); } catch (e) { app.s = null; show(); } // a save that no longer fits: start afresh
-  window.RackApp = { app, render, show, setSpeed };
+  try { if (S()) show(); else begin(); } catch (e) { begin(); } // a save that no longer fits: start afresh
+  window.RackApp = { app, render, show, begin, setSpeed };
 })();

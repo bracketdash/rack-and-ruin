@@ -1,7 +1,7 @@
 # Rack and Ruin
 
 1. Go here: https://bracketdash.github.io/rack-and-ruin/
-2. It's 2023 and you're the founder and CEO of a neocloud, a company that rents out computers for AI. Name it and open for business. An old roommate needs a megawatt.
+2. It's 2023 and you're the founder and CEO of ChipBraid, a neocloud: a company that rents out computers for AI. An old roommate needs a megawatt. The clock starts when you sign your first contract.
 3. **Sell.** Tap Pitch to bring in offers, then sign the ones you can deliver. A contract pays every month for what you serve. Miss its date and you pay for being late, and your good name suffers. With a full desk, pitching talks the prices up instead.
 4. **Build.** Every job needs five things: power, data centers, GPUs, CPUs and RAM. The one you're shortest of holds up the rest. Training needs more GPUs, chatbots more RAM, and agents more CPUs. "What I need" orders just enough for what you've signed, and keeps some money back for the bills.
 5. Leasing is quick and cheap to start, but dear to keep, and dearer the more you lease. Buying, or building your own plants and campuses, costs more now and little later. RAM prices swing, so stock up when it's cheap. Tap Hurry to get an order here sooner.

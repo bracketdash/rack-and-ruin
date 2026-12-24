@@ -8,13 +8,6 @@
 .is-poor { color: var(--poor) !important; }
 h2:focus, .advice:focus { outline: none; }
 
-/* The first screen. */
-.start { padding-top: var(--ps-space-6); }
-.start h2 { color: var(--ps-ink); font-size: 30px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.12; margin: 0 0 var(--ps-space-4); }
-.start p { line-height: 1.5; }
-.start form { margin-top: var(--ps-space-5); }
-.start form button { height: 44px; margin-top: var(--ps-space-4); }
-
 /* The game: one column with tabs on a phone, three columns on anything wide. */
 .ps-app > .game { --ps-zoom: 1; max-width: calc(100% - 24px); padding-top: var(--ps-space-3); width: 460px; }
 .top { background: var(--ps-surface); border-bottom: 1px solid var(--ps-line); margin: 0 -12px; padding: 0 12px var(--ps-space-2); position: sticky; top: 0; z-index: 5; }
@@ -119,7 +112,8 @@ h2:focus, .advice:focus { outline: none; }
 .item b { color: var(--ps-ink); font-size: var(--ps-text-md); font-weight: 600; }
 .item .lv, .item .cost { font-size: var(--ps-text-sm); font-variant-numeric: tabular-nums; }
 .item .d { color: var(--ps-muted); font-size: var(--ps-text-sm); grid-column: 1 / -1; }
-#nextup { text-align: left; }
+#nextup, #best { text-align: left; }
+#best:empty { display: none; }
 .autos { display: grid; gap: 8px; margin: var(--ps-space-3) 0; }
 .goals, .log { font-size: var(--ps-text-sm); list-style: none; padding: 0; }
 .goals li { padding: 4px 0; }
@@ -142,14 +136,14 @@ h2:focus, .advice:focus { outline: none; }
 .answers span { font-size: var(--ps-text-sm); }
 
 @media (max-width: 919px) {
-  .when h2 { display: none; }
-  .when { flex-wrap: nowrap; }
-  .when p { font-size: var(--ps-text-lg); font-weight: 600; text-align: left; }
-  #speed { flex: 1; margin: 0; }
+  .when { display: grid; gap: 0 14px; grid-template-columns: auto 1fr; }
+  .when h2 { font-size: var(--ps-text-sm); line-height: 1.2; }
+  .when p { font-size: var(--ps-text-md); line-height: 1.25; text-align: left; }
+  #speed { grid-column: 2; grid-row: 1 / 3; margin: 0; }
   .tabs { background: var(--ps-surface); border-radius: 0; border-top: 1px solid var(--ps-line-strong); bottom: 0; left: 0; margin: 0; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); position: fixed; right: 0; z-index: 6; }
   .tabs > button { height: 42px; }
   .game .advice { min-height: 2.8em; }
-  .ps-app:has(.game:not([hidden])) { padding-bottom: 60px; }
+  .ps-app { padding-bottom: 60px; }
   .game[data-tab="sell"] [data-tab]:not([data-tab="sell"]), .game[data-tab="build"] [data-tab]:not([data-tab="build"]), .game[data-tab="money"] [data-tab]:not([data-tab="money"]), .game[data-tab="grow"] [data-tab]:not([data-tab="grow"]) { display: none; }
 }
 @media (min-width: 920px) {

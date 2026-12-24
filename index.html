@@ -8,7 +8,7 @@
     <link rel="icon" href="https://bracketdash.github.io/hatchlings/images/egg.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/playset@^1.3/playset.css" />
     <link rel="stylesheet" href="https://bracketdash.github.io/hatchlings/plugs.css" />
-    <link rel="stylesheet" href="styles.css?v=777b666b" />
+    <link rel="stylesheet" href="styles.css?v=678f0932" />
     <script>try { document.documentElement.dataset.psTheme = localStorage.getItem("ps-theme") || "auto"; } catch (e) { document.documentElement.dataset.psTheme = "auto"; }</script>
     <meta name="theme-color" content="#28343f" />
   </head>
@@ -22,7 +22,7 @@
         <div class="ps-header__tools">
           <ps-help>
             <h2>How to play Rack and Ruin</h2>
-            <p>It’s 2023, and you’re the founder and CEO of a neocloud: you rent out computers for AI. You’ll owe a frightening amount of money for years. Hold on until demand takes off.</p>
+            <p>It’s 2023, and you’re the founder and CEO of ChipBraid, a neocloud: you rent out computers for AI. You’ll owe a frightening amount of money for years. Hold on until demand takes off.</p>
             <h3>Sell</h3>
             <ul>
               <li><b>Pitch</b> to bring in offers. Tap it as often as you like. When your desk is full, pitching talks the prices up instead.</li>
@@ -44,26 +44,16 @@
             </ul>
             <h3>Winning</h3>
             <p>Get the company to a trillion dollars. You can play on after that.</p>
-            <p>A month takes 10 seconds. Time stops when you pause, open this window or leave the page. The game is saved as you go. Keys: P pitches, Space pauses.</p>
+            <p>A month takes 10 seconds, and the clock starts when you sign your first contract. Time stops when you pause, open this window or leave the page. The game is saved as you go. Keys: P pitches, Space pauses.</p>
           </ps-help>
           <ps-theme-toggle></ps-theme-toggle>
         </div>
       </header>
 
-      <div class="ps-container start" id="start">
-        <h2 id="start-title" tabindex="-1">Everyone needs compute.<br />You need money.</h2>
-        <p>You have $10 million, an office with one chair, and an old roommate who needs a megawatt. Sign contracts, borrow against them, and buy the power, buildings and chips to deliver them before the bills catch up with you.</p>
-        <form id="found">
-          <label class="ps-field"><span class="ps-field__label">Name your company</span><input id="name" maxlength="24" autocomplete="off" /></label>
-          <button type="submit" class="ps-btn--primary ps-btn--block">Open for business</button>
-        </form>
-        <p class="ps-hint" id="best"></p>
-      </div>
-
-      <div class="ps-container game" id="game" hidden>
+      <div class="ps-container game" id="game">
         <section class="top" aria-label="Your company">
           <div class="when">
-            <h2 id="company"></h2>
+            <h2>ChipBraid</h2>
             <p id="date"></p>
             <div id="speed"></div>
           </div>
@@ -123,6 +113,7 @@
               <div class="autos" id="autos"></div>
               <details class="ps-details"><summary>Milestones <span id="goals-n"></span></summary><ul class="goals" id="goals"></ul></details>
               <details class="ps-details"><summary>What happened</summary><ol class="log" id="log"></ol></details>
+              <p class="ps-hint" id="best"></p>
               <button type="button" class="ps-btn--block" id="again">Start over</button>
             </section>
           </div>
@@ -148,6 +139,6 @@
     <script src="https://cdn.jsdelivr.net/npm/playset@^1.3/plugins/utils/playset-utils.js"></script>
     <script src="catalog.js?v=ffe8aabd"></script>
     <script src="company.js?v=84509d43"></script>
-    <script src="app.js?v=bdca0396"></script>
+    <script src="app.js?v=49f73406"></script>
   </body>
 </html>
