@@ -470,6 +470,12 @@
   function shopRow(id, name, what) {
     return make(`<button type="button" class="item"><span class="t"><b>${name}</b> <span class="lv"></span></span><span class="cost"></span><span class="d">${what}</span></button>`);
   }
+  /* What each kind of team adds up to. */
+  const TEAMS = {
+    sales: (s) => `Finds a customer about every ${months(1 / R.finds(s)).replace(/^1 month$/, "month")}.`,
+    crew: (s) => `Orders arrive ${pct(R.sooner(s))} sooner.`,
+    engineers: (s) => `New contracts pay ${6 * s.staff.engineers}% more.`,
+  };
   function renderGrow() {
     const s = S();
     sync($("staff"), Object.keys(C.STAFF).filter((id) => s.staff[id] < C.STAFF[id].max).map((id) => ({ id })), ({ id }) => shopRow(id, C.STAFF[id].name, C.STAFF[id].each), (el, { id }) => {
@@ -486,9 +492,18 @@
     const next = Object.values(C.UPGRADES).find((u) => u.at > (s.best ?? 0));
     set($("nextup"), next ? `More when you run ${mw(next.at)}.` : "");
     hide($("autos-h"), !Object.keys(C.UPGRADES).some((id) => C.UPGRADES[id].auto && s.up[id]));
-    sync($("autos"), Object.keys(C.UPGRADES).filter((id) => C.UPGRADES[id].auto && s.up[id]).map((id) => ({ id })), ({ id }) => make(`<label class="ps-switch"><input type="checkbox" data-auto="${id}" /><span>${C.UPGRADES[id].does}</span></label>`), (el, { id }) => {
+    sync($("autos"), Object.keys(C.UPGRADES).filter((id) => C.UPGRADES[id].auto && s.up[id]).map((id) => ({ id })), ({ id }) => make(`<label class="ps-switch"><span><b>${C.UPGRADES[id].name}</b><small>${C.UPGRADES[id].what}</small></span><input type="checkbox" data-auto="${id}" /></label>`), (el, { id }) => {
       const i = el.querySelector("input");
       if (i.checked !== s.auto[id]) i.checked = s.auto[id];
+    });
+    // Everything else that's been bought: teams first, with what they add up to.
+    const teams = Object.keys(C.STAFF).filter((id) => s.staff[id]);
+    const owned = Object.keys(C.UPGRADES).filter((id) => s.up[id] && !C.UPGRADES[id].auto);
+    hide($("owned-h"), !teams.length && !owned.length);
+    sync($("owned"), [...teams, ...owned].map((id) => ({ id })), ({ id }) => make(`<li><b>${(C.STAFF[id] ?? C.UPGRADES[id]).name}</b> <span class="lv"></span><small></small></li>`), (el, { id }) => {
+      const better = C.UPGRADES[id]?.lender && Object.keys(C.UPGRADES).find((x) => s.up[x] && C.UPGRADES[x].lender && C.LENDERS[C.UPGRADES[x].lender] === R.lender(s) && x !== id);
+      set(el.querySelector(".lv"), C.STAFF[id] ? `× ${s.staff[id]}` : "");
+      set(el.querySelector("small"), C.STAFF[id] ? TEAMS[id](s) : better ? `Replaced by ${C.UPGRADES[better].name.toLowerCase()}.` : C.UPGRADES[id].what);
     });
     const done = Object.keys(C.GOALS).filter((id) => s.goals[id] !== undefined);
     set($("goals-n"), `${done.length} of ${Object.keys(C.GOALS).length}`);

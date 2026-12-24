@@ -152,7 +152,7 @@
   }
   function waitOf(s, id) {
     const o = OPTIONS[id];
-    return o.wait * 0.86 ** s.staff.crew * (s.up.prefab && o.wait >= 5 ? 0.67 : 1);
+    return o.wait * (1 - sooner(s)) * (s.up.prefab && o.wait >= 5 ? 0.67 : 1);
   }
   const open = (s, id) => !OPTIONS[id].needs || !!s.up[OPTIONS[id].needs];
 
@@ -534,6 +534,8 @@
   /** Leased MW you could hand back with every contract still served. */
   const spareLease = (s, id) => Math.max(0, Math.min(s.own[id], Math.floor(have(s, OPTIONS[id].part) - needed(s, OPTIONS[id].part) + 1e-6)));
 
+  const finds = (s) => s.staff.sales * 0.08 * ease(s); // customers a month, from the sales teams
+  const sooner = (s) => 1 - 0.86 ** s.staff.crew; // off every order's wait, from the site crews
   const hireCost = (s, id) => STAFF[id].cost * STAFF[id].grow ** s.staff[id];
   function hire(s, id) {
     if (s.over || s.staff[id] >= STAFF[id].max || hireCost(s, id) > room(s)) return false;
@@ -642,7 +644,7 @@
 
     work(s, dt);
     // Sales teams work on their own, and stop when there's plenty to look at.
-    if (s.desk.length < DESK - 2) s.lead += s.staff.sales * 0.08 * ease(s) * dt;
+    if (s.desk.length < DESK - 2) s.lead += finds(s) * dt;
     if (s.lead >= 1) { s.lead = 0; put(s, newOffer(s)); }
     // Later on, people come to you.
     if (s.goals.live !== undefined && s.desk.length < DESK - 2 && random(s) < pull(s.t) * ease(s) * dt) { const o = caller(s); put(s, o); say(s, "came", { name: o.name, mw: o.mw }); }
@@ -789,5 +791,5 @@
     return `${n >= 10 || Number.isInteger(+n.toFixed(1)) ? Math.round(n) : n.toFixed(1)} MW`;
   }
 
-  return { PART_IDS, DESK, FIRED, LATE, priceUp, standing, favor, deal, renameCost, rename, budget, rate, demand, market, found, soonest, hourly, era, pull, caller, lessons, LESSONS, on, covered, suits, building, afford, credit, roomy, OUTGROWN, step, flows, lender, running, uses, have, coming, needed, short, costOf, runOf, waitOf, open, backlog, limit, room, worth, fortune, wake, trust, basis, TABLE, KEEP, FLOAT, SLICES, TASKS, PLANS, GIANT, HAGGLE, takes, chance, canDo, plan, planned, drop, bigOffer, put, canTake, take, decline, canList, listing, list, share, growth, backCost, BACK, MOST, canBuyBack, buyBack, borrow, repay, newOffer, sign, pass, most, wise, order, shopping, orderAll, ahead, handBack, spareLease, canChase, hireCost, hire, ready, upgrade, happen, answer, pick, closeMonth, date, money, mw, nice, kit };
+  return { PART_IDS, DESK, FIRED, LATE, priceUp, standing, favor, deal, renameCost, rename, budget, rate, demand, market, found, soonest, hourly, era, pull, caller, lessons, LESSONS, on, covered, suits, building, afford, credit, roomy, OUTGROWN, step, flows, lender, running, uses, have, coming, needed, short, costOf, runOf, waitOf, open, backlog, limit, room, worth, fortune, wake, trust, basis, TABLE, KEEP, FLOAT, SLICES, TASKS, PLANS, GIANT, HAGGLE, takes, chance, canDo, plan, planned, drop, bigOffer, put, canTake, take, decline, canList, listing, list, share, growth, backCost, BACK, MOST, canBuyBack, buyBack, borrow, repay, newOffer, sign, pass, most, wise, order, shopping, orderAll, ahead, handBack, spareLease, canChase, finds, sooner, hireCost, hire, ready, upgrade, happen, answer, pick, closeMonth, date, money, mw, nice, kit };
 });
