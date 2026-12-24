@@ -8,7 +8,7 @@
     <link rel="icon" href="https://bracketdash.github.io/hatchlings/images/egg.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/playset@^1.3/playset.css" />
     <link rel="stylesheet" href="https://bracketdash.github.io/hatchlings/plugs.css" />
-    <link rel="stylesheet" href="styles.css?v=152f1153" />
+    <link rel="stylesheet" href="styles.css?v=d4cd9812" />
     <script>try { document.documentElement.dataset.psTheme = localStorage.getItem("ps-theme") || "auto"; } catch (e) { document.documentElement.dataset.psTheme = "auto"; }</script>
     <meta name="theme-color" content="#28343f" />
   </head>
@@ -22,11 +22,12 @@
         <div class="ps-header__tools">
           <ps-help>
             <h2>How to play Rack and Ruin</h2>
-            <p>It’s 2023. You run ChipBraid, which rents out computers for AI. You’ll be deep in debt for years. Hold on until demand takes off, and reach a trillion dollars.</p>
+            <p>It’s 2023. You run ChipBraid, which rents out computers for AI. Grow it until it’s worth a trillion dollars.</p>
+            <p>There’s no rush. Offers never run out, and time waits whenever you have nothing on your list. Your first company starts easy, with low prices and no debt, until you know your way around.</p>
             <h3>Sell</h3>
             <ul>
               <li>You’re one person, so you do one thing at a time. Pitching, hurrying an order, haggling and meeting investors all take weeks of your time. Line up to three more and they’ll follow.</li>
-              <li>Choose who to <b>Pitch</b>: training needs extra GPUs, chatbots extra RAM, and agents extra CPUs. You get two offers to pick from. Being late costs money, and your reputation.</li>
+              <li>Choose who to <b>Pitch</b>: training needs extra GPUs, chatbots extra RAM, and agents extra CPUs. You get two offers to pick from. Each says what it would cost to build. Being late costs money, and your reputation.</li>
               <li><b>Haggle</b> for a good chance at 12% more. Chasing someone enormous takes months and might come to nothing, but it pays well.</li>
               <li>With a good reputation, offers come sooner and pay more, and chips cost less. A bad one does just the opposite. If yours is a lost cause, you can pay to rename the company and start fresh.</li>
             </ul>
@@ -39,12 +40,17 @@
             </ul>
             <h3>Money</h3>
             <ul>
+              <li>Once you’re growing, owing money is normal. Everything has to be built before it pays.</li>
               <li><b>To spend</b> is your cash and what lenders will still give you. They go by your contracts and equipment, so signing more lets you borrow more.</li>
               <li><b>Company value</b> is the score, along with what your own share of it is worth.</li>
               <li>Pitch investors for cash in return for a slice of the company. If your money runs out they save you, but take a quarter of your shares. Under 20%, you’re out.</li>
               <li>At $10 billion you can go public: a lot of cash at once, and then a stock price to look after.</li>
             </ul>
-            <p>A month takes 10 seconds. Time stops when you pause, open this window or leave the page. The game saves itself. Keys: P pitches, Space pauses.</p>
+            <h3>Grow</h3>
+            <ul>
+              <li>Hire people to take jobs off your hands: pitching, haggling, ordering, signing and more. In time the company mostly runs itself, and you can switch any of them off.</li>
+            </ul>
+            <p>A month takes 10 seconds. Time also stops when you pause, open this window or leave the page. The game saves itself. Keys: 1 to 5 change panels, P pitches, Space pauses.</p>
           </ps-help>
           <button type="button" class="ps-header-btn" id="gear" aria-label="Settings" aria-haspopup="dialog" data-ps-tip="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="3" /><circle cx="8" cy="17" r="3" /></svg></button>
           <ps-theme-toggle></ps-theme-toggle>
@@ -59,60 +65,83 @@
             <div id="speed"></div>
           </div>
           <dl class="stats">
-            <div class="big"><dt>Company value</dt><dd id="s-worth"></dd></div>
+            <div class="big"><dt><span class="wide">Company </span>value</dt><dd id="s-worth"></dd></div>
             <div class="big"><dt id="s-stake"></dt><dd id="s-mine"></dd></div>
-            <div><dt>To spend</dt><dd id="s-room"></dd></div>
+            <div id="to-spend"><dt>To spend</dt><dd id="s-room"></dd></div>
             <div><dt>Each month</dt><dd id="s-profit"></dd></div>
           </dl>
-          <div class="time" id="time"><b class="ps-sr-only">Your time</b><p id="free">You’re free.</p><ol id="todos"></ol></div>
+          <div class="time" id="time"><b class="ps-sr-only">Your time</b><div id="free"><p id="free-what"></p><button type="button" class="ps-btn--sm" id="run">Let time run</button></div><ol id="todos"></ol></div>
+          <div class="next"><p class="advice" id="advice" tabindex="-1"></p><button type="button" class="ps-btn--sm" id="next-go" hidden></button></div>
+          <div class="tabs" id="tabs"></div>
         </section>
         <div id="banner"></div>
-        <p class="advice" id="advice" tabindex="-1"></p>
         <aside class="tip" id="nudge" aria-label="Paused" hidden><div><p id="nudge-text"></p></div></aside>
         <aside class="tip" id="tip" aria-label="Tip" hidden><div><b id="tip-name"></b><p id="tip-text"></p></div><button type="button" class="ps-btn--primary ps-btn--sm" id="tip-ok"></button></aside>
-        <div class="tabs" id="tabs"></div>
-
-        <div class="cols">
-          <section class="col sell" data-tab="sell" aria-labelledby="h-sell">
-            <h2 class="ps-label" id="h-sell">Sell</h2>
+        <div class="panels">
+          <section class="panel" data-tab="sell" aria-labelledby="h-sell">
+            <h2 class="ps-sr-only" id="h-sell">Sell</h2>
+            <div class="halves">
+              <div>
             <div class="pitching" id="pitching">
               <div id="job"></div>
               <p class="ps-hint" id="job-what"></p>
               <button type="button" class="ps-btn--primary ps-btn--block do" id="pitch"><b>Pitch</b><span id="pitch-what"></span></button>
               <button type="button" class="ps-btn--block do" id="giant"><b>Chase someone enormous</b><span id="giant-what"></span></button>
             </div>
-            <h3 class="sub" id="desk-h">Offers</h3>
-            <div class="desk" id="desk"></div>
-            <h3 class="sub" id="todo-h">To deliver</h3>
-            <div class="books" id="todo"></div>
-            <details class="ps-details" id="running"><summary id="running-n"></summary><div class="books" id="books" tabindex="0" role="group" aria-label="Contracts running smoothly"></div></details>
             <div class="name" id="rep">
               <p><b>Reputation</b><span id="rep-word"></span></p>
               <i class="scale" id="rep-scale"><i></i></i>
               <p class="ps-hint" id="rep-what"></p>
               <button type="button" class="ps-btn--sm" id="rename-open">Rename the company</button>
             </div>
+              </div>
+              <div>
+            <h3 class="sub" id="desk-h">Offers</h3>
+            <div class="desk" id="desk"></div>
+            <h3 class="sub" id="todo-h">To deliver</h3>
+            <div class="books" id="todo"></div>
+            <details class="ps-details" id="running"><summary id="running-n"></summary><div class="books" id="books" tabindex="0" role="group" aria-label="Contracts running smoothly"></div></details>
+              </div>
+            </div>
           </section>
-
-          <section class="col build" data-tab="build" aria-labelledby="h-build">
-            <div class="ps-row ps-row--between buildbar"><h2 class="ps-label" id="h-build">Build</h2><div id="qty"></div></div>
+          <section class="panel" data-tab="build" aria-labelledby="h-build">
+            <h2 class="ps-sr-only" id="h-build">Build</h2>
+            <div class="ps-row ps-row--start buildbar"><div id="qty"></div></div>
             <p class="ps-hint" id="qty-what"></p>
             <button type="button" class="all" id="all" hidden><b>Order all I need</b><span id="all-what"></span></button>
             <div id="parts"></div>
           </section>
-
-          <div class="col side">
-            <section data-tab="money" aria-labelledby="h-money">
-              <h2 class="ps-label" id="h-money">Money</h2>
+          <section class="panel" data-tab="money" aria-labelledby="h-money">
+            <h2 class="ps-sr-only" id="h-money">Money</h2>
+            <div class="halves">
+              <div>
               <div id="view"></div>
               <figure class="sea" id="sea">
                 <svg viewBox="0 0 300 110" preserveAspectRatio="none" aria-hidden="true"><path id="sea-water" /><path id="sea-under" /><path id="sea-line" /><path id="sea-top" /></svg>
                 <span class="boat" id="boat"></span>
                 <figcaption id="depth"></figcaption>
               </figure>
+              </div>
+              <div>
               <dl class="bills" id="bills"></dl>
               <button type="button" class="ps-btn--block" id="repay"></button>
               <p class="ps-hint" id="terms"></p>
+              </div>
+            </div>
+          </section>
+          <section class="panel" data-tab="shares" aria-labelledby="h-shares">
+            <h2 class="ps-sr-only" id="h-shares">Shares</h2>
+            <div class="halves">
+              <div>
+              <div id="owners">
+                <h3 class="sub">Investors</h3>
+                <div class="desk" id="bankers"></div>
+                <div id="slice"></div>
+                <button type="button" class="ps-btn--block do" id="woo"><b>Pitch investors</b><span id="woo-what"></span></button>
+                <div class="desk" id="deals"></div>
+              </div>
+              </div>
+              <div>
               <div class="name" id="stock" hidden>
                 <p><b>Stock</b><span id="stock-price"></span></p>
                 <i class="scale" id="stock-scale"><i></i></i>
@@ -120,24 +149,25 @@
                 <p class="ps-hint" id="stock-next"></p>
                 <button type="button" class="ps-btn--block" id="buyback"></button>
               </div>
-              <div id="owners" hidden>
-                <h3 class="sub">Investors</h3>
-                <div class="desk" id="bankers"></div>
-                <div id="slice"></div>
-                <button type="button" class="ps-btn--block do" id="woo"><b>Pitch investors</b><span id="woo-what"></span></button>
-                <div class="desk" id="deals"></div>
               </div>
-            </section>
-            <section data-tab="grow" aria-labelledby="h-grow">
-              <h2 class="ps-label" id="h-grow">Grow</h2>
+            </div>
+          </section>
+          <section class="panel" data-tab="grow" aria-labelledby="h-grow">
+            <h2 class="ps-sr-only" id="h-grow">Grow</h2>
+            <div class="halves">
+              <div>
               <div class="shop" id="staff"></div>
               <div class="shop" id="upgrades"></div>
               <p class="ps-hint" id="nextup"></p>
+              </div>
+              <div>
+              <h3 class="sub" id="autos-h" hidden>Your people do this for you</h3>
               <div class="autos" id="autos"></div>
               <details class="ps-details"><summary>Milestones <span id="goals-n"></span></summary><ul class="goals" id="goals"></ul></details>
               <p class="ps-hint" id="best"></p>
-            </section>
-          </div>
+              </div>
+            </div>
+          </section>
         </div>
         <p class="ps-sr-only" id="say" aria-live="polite"></p>
 
@@ -192,8 +222,8 @@
     </main>
     <script src="https://cdn.jsdelivr.net/npm/playset@^1.3/playset.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/playset@^1.3/plugins/utils/playset-utils.js"></script>
-    <script src="catalog.js?v=1aeff400"></script>
-    <script src="company.js?v=6839e7fa"></script>
-    <script src="app.js?v=3e1c024e"></script>
+    <script src="catalog.js?v=bb413ad8"></script>
+    <script src="company.js?v=3af76800"></script>
+    <script src="app.js?v=3e390802"></script>
   </body>
 </html>

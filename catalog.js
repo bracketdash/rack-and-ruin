@@ -75,20 +75,24 @@
     demo: { name: "A demo that works", what: "Pitches take a third less of your time.", cost: 1, at: 0 },
     buyer: { name: "Purchasing", what: "One button to order all you need.", cost: 2, at: 3 },
     credit: { name: "Private credit", what: "Borrow more, at 11% instead of 14%.", cost: 3, at: 6, lender: 1 },
+    aide: { name: "An assistant", what: "Finds customers to pitch whenever you’re free.", does: "Pitch when you’re free", cost: 2.5, at: 8, auto: true },
     supply: { name: "Supply desk", what: "RAM at a steady price, if you can wait.", cost: 1.5, at: 9 },
     energy: { name: "Energy team", what: "Build gas plants and solar farms.", cost: 3, at: 12 },
     software: { name: "Cluster software", what: "New contracts pay 8% more.", cost: 5, at: 16 },
     builders: { name: "Construction arm", what: "Build your own campuses.", cost: 6, at: 22 },
+    cfo: { name: "A finance chief", what: "Pays down debt for you.", does: "Pay down debt", cost: 6, at: 25, auto: true },
     liquid: { name: "Liquid cooling", what: "Everything needs 12% less power.", cost: 12, at: 32 },
-    cfo: { name: "A finance chief", what: "Pays down debt for you.", cost: 12, at: 45, auto: true },
+    haggler: { name: "A negotiator", what: "Haggles over every offer, on their own time.", does: "Haggle over offers", cost: 8, at: 38, auto: true },
+    coo: { name: "An operations chief", what: "Orders all the parts, and hurries the late ones.", does: "Order parts", cost: 15, at: 55, auto: true },
     schedule: { name: "Smart scheduling", what: "Everything needs 12% less CPU and RAM.", cost: 25, at: 65 },
     volume: { name: "Volume deal", what: "GPUs cost 12% less.", cost: 45, at: 95 },
+    cro: { name: "A sales chief", what: "Signs good offers you can afford. The enormous ones are yours.", does: "Sign good offers", cost: 40, at: 110, auto: true },
     bonds: { name: "Chip-backed bonds", what: "Borrow more, at 8%.", cost: 60, at: 150, lender: 2 },
-    coo: { name: "An operations chief", what: "Orders what you need for you.", cost: 90, at: 180, auto: true },
     prefab: { name: "Prefab everything", what: "Building is a third quicker.", cost: 100, at: 220 },
+    staff: { name: "A chief of staff", what: "Hires teams and buys upgrades for you.", does: "Hire and upgrade", cost: 100, at: 260, auto: true },
     federal: { name: "Government work", what: "Offers are 40% bigger.", cost: 250, at: 450 },
     nuclear: { name: "Nuclear license", what: "Build reactors: cheap to run, slow to build.", cost: 400, at: 600 },
-    cro: { name: "A sales chief", what: "Signs good offers, and leaves you the big ones.", cost: 700, at: 900, auto: true },
+    president: { name: "A president", what: "Chases the enormous customers and handles surprises.", does: "Handle the big stuff", cost: 900, at: 1000, auto: true },
     grade: { name: "Investment grade", what: "Borrow at 5.5%, like a country.", cost: 800, at: 1200, lender: 3 },
     silicon: { name: "Your own GPU", what: "GPUs for little more than half the price.", cost: 2000, at: 1800 },
     keynote: { name: "The keynote", what: "New contracts pay 10% more. You wear the jacket.", cost: 5000, at: 3500 },
@@ -104,7 +108,7 @@
   ];
 
   /* Things that happen. `if` looks at the state; `size` works out the amounts once; each choice says what it does
-     in `tip`, and `do` does it. If you don't answer, the last choice is taken for you. */
+     in `tip`, and `do` does it. They wait for an answer, and so does the clock. */
   const EVENTS = {
     short: {
       title: "A short seller has written 90 pages about you",
@@ -195,6 +199,7 @@
     black: { name: "In the black", what: "Make money six months in a row" },
     hundred: { name: "A hundred megawatts", what: "Run 100 MW at once" },
     billion: { name: "Unicorn", what: "Be worth $1 billion" },
+    hands: { name: "Hands off", what: "Have people pitching, signing and ordering for you" },
     bell: { name: "Ring the bell", what: "Take the company public" },
     gigawatt: { name: "A gigawatt", what: "Run 1,000 MW at once" },
     dry: { name: "Dry land", what: "Have more cash than debt, after owing $100 million" },

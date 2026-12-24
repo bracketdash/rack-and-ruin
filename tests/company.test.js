@@ -28,8 +28,8 @@ section("selling", () => {
   eq("you can’t sign it twice", R.sign(s, o.id), false);
   R.pass(s, s.desk[0].id);
   eq("passing clears it", s.desk.length, 2);
-  pass(s, 8);
-  eq("offers don’t wait forever", s.desk.length, 0);
+  pass(s, 30);
+  eq("offers wait as long as you like", s.desk.length, 2);
 });
 
 section("your time", () => {
@@ -293,9 +293,85 @@ section("things that happen", () => {
     });
   }
   const s = rich(5);
-  s.event = { id: "heat", until: 0.5 };
-  pass(s, 1);
-  eq("left alone, the last choice is made for you", s.event, null);
+  s.event = { id: "heat", pay: 1 };
+  pass(s, 5);
+  eq("left alone, it waits", s.event.id, "heat");
+  const power = R.have(s, "power");
+  R.answer(s, 1);
+  near("turning a fifth of the power off", R.have(s, "power"), power * 0.8);
+  pass(s, 1.1);
+  eq("lasts a month, and no more", R.have(s, "power"), power);
+});
+
+section("a gentle start", () => {
+  const s = R.found(4, true);
+  const usual = R.found(4);
+  check("cheaper to build", R.costOf(s, "gpuBuy") === 0.5 * R.costOf(usual, "gpuBuy"));
+  eq("nobody lends yet, so there’s no debt", R.room(s), s.cash);
+  R.sign(s, s.desk[0].id);
+  R.order(s, "colo", 1);
+  R.order(s, "grid", 1);
+  const cash = s.cash;
+  pass(s, 4);
+  near("a half-built site costs nothing to run", s.cash, cash);
+  s.cash = 0;
+  s.staff.sales = 3;
+  pass(s, 2);
+  eq("running out costs no shares", [s.stake, s.rescues, s.debt, s.cash >= 0], [0.8, 0, 0, true]);
+  for (const id in R.LESSONS) s.used[id] = R.LESSONS[id];
+  s.used.haggle--;
+  pass(s, 3);
+  eq("it lasts until everything’s been tried a few times", [s.soft, R.lessons(s)], [1, ["haggle"]]);
+  s.used.haggle++;
+  pass(s, 3);
+  check("then fades", s.soft < 1 && s.soft > 0.8, s.soft);
+  eq("lenders wait a little longer", R.credit(s), 0);
+  pass(s, 9);
+  check("then come", R.credit(s) > 0);
+  pass(s, 13);
+  eq("and in two years it’s the usual game", [s.soft, R.costOf(s, "gpuBuy") / R.deal(s), R.credit(s)], [0, 13, 1]);
+  const big = R.found(4, true);
+  Object.assign(big.own, { grid: 200, colo: 200, gpuBuy: 200, cpuBuy: 300, ramSpot: 300 });
+  big.books.push({ id: 5, name: "X", job: "chat", mw: 100, price: 1, months: 20, left: 20, due: 9, served: 0 });
+  pass(big, 1);
+  check("someone who’s outgrown it moves on too", big.soft < 1);
+});
+
+section("what an offer would take", () => {
+  const s = rich(0);
+  Object.assign(s, { cash: 30, books: [], desk: [] });
+  const o = { id: 1, job: "chat", mw: 1, price: 1, deposit: 0, months: 30, due: 9 };
+  eq("enough to buy it all", R.afford(s, o).can, "yes");
+  near("which is what the parts cost", R.afford(s, o).buy, R.building(s, o).buy);
+  s.cash = 0;
+  eq("only by leasing", R.afford(s, o).can, "lease");
+  eq("too much", R.afford(s, { ...o, mw: 50 }).can, "no");
+});
+
+section("people who do it for you", () => {
+  const s = rich(300, 1e5);
+  s.best = 2000;
+  s.desk = [];
+  for (const id of ["aide", "haggler", "coo", "cro", "staff", "president"]) s.up[id] = true;
+  R.wake(s);
+  const all = s.made;
+  pass(s, 24);
+  check("offers come, get signed and get built", s.made > all && s.books.length > 5 && s.books.some((c) => c.served > 0.99), s.books.length);
+  check("teams are hired and upgrades bought", s.staff.sales > 0 && s.up.demo);
+  check("every offer’s been haggled over", s.desk.every((o) => o.firm));
+  eq("the routine is covered", [R.covered(s), s.goals.hands !== undefined], [true, true]);
+  s.event = { id: "memory", n: 1, pay: 1 };
+  pass(s, 0.05);
+  eq("surprises are dealt with", s.event, null);
+  const stake = s.stake;
+  check("your shares are never sold for you", stake === s.stake && s.deals.length === 0 && !s.pub);
+  for (const id in s.auto) s.auto[id] = false;
+  s.todo = [];
+  s.desk = [];
+  const books = s.books.length;
+  s.staff.sales = 0;
+  pass(s, 2);
+  eq("switched off, they leave it all to you", [s.todo.length, s.desk.length, R.covered(s)], [0, 0, false]);
 });
 
 section("chiefs", () => {
