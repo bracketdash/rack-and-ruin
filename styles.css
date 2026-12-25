@@ -12,7 +12,7 @@ h2:focus, .advice:focus { outline: none; }
 
 /* The game: one column with tabs on a phone, three columns on anything wide. */
 .ps-app > .game { --ps-zoom: 1; max-width: calc(100% - 24px); padding-top: var(--ps-space-3); width: 460px; }
-.top { background: var(--ps-surface); border-bottom: 1px solid var(--ps-line); margin: 0 -12px; padding: 0 12px var(--ps-space-2); position: sticky; top: 0; z-index: 5; }
+.top { background: var(--ps-page, var(--ps-surface)); border-bottom: 1px solid var(--ps-line); margin: 0 -12px; padding: 0 12px var(--ps-space-2); position: sticky; top: 0; z-index: 5; }
 .when { align-items: center; display: flex; gap: 0 10px; flex-wrap: wrap; padding: 6px 0; }
 .when h2 { color: var(--ps-ink); flex: 1 1 auto; font-size: var(--ps-text-lg); font-weight: 600; margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .when p { color: var(--ps-ink); font-size: var(--ps-text-md); font-variant-numeric: tabular-nums; margin: 0; min-width: 4.6em; text-align: right; }
@@ -320,7 +320,7 @@ h2:focus, .advice:focus { outline: none; }
 
 /* Time runs left to right, with a line for today. The names and the words at the end sit outside it. */
 .gantt { --name: 108px; --end: 92px; font-size: var(--ps-text-sm); padding-top: 16px; position: relative; }
-.gantt h3 { background: var(--ps-surface); color: var(--ps-muted); font-size: var(--ps-text-xs); font-weight: 600; margin: 6px 0 2px; position: relative; width: max-content; z-index: 1; }
+.gantt h3 { background: var(--ps-page, var(--ps-surface)); color: var(--ps-muted); font-size: var(--ps-text-xs); font-weight: 600; margin: 6px 0 2px; position: relative; width: max-content; z-index: 1; }
 .now { border-left: 2px solid var(--ps-ink); bottom: 0; left: calc(var(--name) + (100% - var(--name) - var(--end)) * var(--now)); position: absolute; top: 14px; }
 .now b { color: var(--ps-ink); font-size: 11px; font-style: normal; font-weight: 600; left: -1px; position: absolute; top: -16px; transform: translateX(-50%); }
 .ticks { bottom: 0; left: var(--name); position: absolute; right: var(--end); top: 14px; }
