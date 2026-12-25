@@ -45,8 +45,8 @@ section("someone new", () => {
 section("the market", () => {
   const grows = [0, 24, 48, 72, 96].map((t) => R.demand(t + 12) / R.demand(t));
   check("demand grows faster each year", grows.every((g, i) => !i || g > grows[i - 1]), grows);
-  const rises = [0, 24, 48, 72, 96].map((t) => R.rate(t + 12) - R.rate(t));
-  check("and so do prices", rises.every((g, i) => !i || g > rises[i - 1]), rises);
+  const rises = [0, 12, 24, 36, 48, 60, 72, 84, 96].map((t) => R.rate(t + 12) - R.rate(t));
+  check("and so do prices", rises.every((g, i) => g > 0 && (!i || g > rises[i - 1])), rises);
 });
 section("the same seed", () => check("gives the same game", JSON.stringify(run("steady", 9, 30)) === JSON.stringify(run("steady", 9, 30))));
 done();

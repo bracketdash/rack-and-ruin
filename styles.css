@@ -82,7 +82,7 @@ h2:focus, .advice:focus { outline: none; }
 .book.is-on .track > i { background: var(--ps-success); }
 .book.is-late .amount { color: var(--ps-warning-ink); font-weight: 500; }
 
-/* The five things every job needs. */
+/* The four things every job needs. */
 .buildbar { flex-wrap: wrap; gap: 6px 12px; margin-bottom: var(--ps-space-2); }
 .buildbar .ps-label { margin: 0; }
 .part { border-top: 1px solid var(--ps-line); padding: 7px 0 8px; }
@@ -281,10 +281,8 @@ h2:focus, .advice:focus { outline: none; }
 .offer .needs { color: var(--ps-muted); font-size: var(--ps-text-sm); margin: 0; }
 .offer .needs.is-good { color: var(--ps-success-ink, var(--ps-success)); }
 .offer .needs.is-poor { color: var(--ps-warning-ink); }
-#free { align-items: center; display: flex; gap: 10px; min-height: 30px; }
-#free[hidden] { display: none; }
+#free { line-height: 30px; }
 @media (max-width: 350px) { .ps-header h1 { font-size: 15px; } }
-.offer .rush { color: var(--ps-accent-ink); font-size: var(--ps-text-sm); margin: 0; }
 .offer .ps-row { flex-wrap: wrap; }
 #market svg { display: block; height: 40px; margin: 4px 0; width: 100%; }
 #market-line { fill: none; stroke: var(--ps-success); stroke-linejoin: round; stroke-width: 2.5; vector-effect: non-scaling-stroke; }

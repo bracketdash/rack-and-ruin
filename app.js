@@ -13,7 +13,6 @@
   const PREFS = {
     tips: { on: true, name: "Tips", what: "The first time something new turns up" },
     advice: { on: true, name: "What to do next", what: "The line at the top" },
-    wait: { on: true, name: "Time waits for you", what: "It stops when you have nothing on your list" },
     away: { on: false, name: "Come back paused", what: "When you open the game again" },
     gentle: { on: true, name: "Gentle start", what: "Your next company starts easier. Turns itself off once you know the game" },
   };
@@ -51,11 +50,11 @@
   const refocus = (box) => box.closest("section").querySelector("h2").focus({ preventScroll: true });
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
   const months = (n) => (n < 0.25 ? "a week" : n < 0.95 ? `${Math.max(2, Math.ceil(n * 4.3))} weeks` : n < 1.95 ? "1 month" : `${Math.round(n)} months`);
+  const years = (n) => `${Math.floor(n / 12)}${n % 12 ? "½" : ""} years`;
   const S = () => app.s;
 
   /* ---------- pictures ---------- */
   const ICON = {
-    power: '<path d="M13 2.5L5 13.5h5.5L9.5 21.5 19 10h-6z" />',
     space: '<path d="M3 21V8l9-5 9 5v13z" /><path d="M7 12h10M7 16h10" />',
     gpu: '<rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="8.5" cy="12" r="3" /><circle cx="16" cy="12" r="3" /><path d="M5 18v3M10 18v3" />',
     cpu: '<rect x="6" y="6" width="12" height="12" rx="1.5" /><rect x="10" y="10" width="4" height="4" /><path d="M9 2.5V6M15 2.5V6M9 18v3.5M15 18v3.5M2.5 9H6M2.5 15H6M18 9h3.5M18 15h3.5" />',
@@ -66,25 +65,14 @@
   /* ---------- selling ---------- */
 
   const moved = (n) => (Math.abs(n) < 0.005 ? "flat" : `${n < 0 ? "down" : "up"} ${pct(n)}`);
-  const odds = (s, what) => `${Math.round(R.chance(s, what) * 100)}%`;
+  const odds = (s) => `${Math.round(R.chance(s) * 100)}%`;
   /** This many months after the first delivery. New things turn up a few at a time. */
   const later = (s, n) => s.goals.live !== undefined && s.t >= s.goals.live + n;
   const full = (s) => (s.todo.length >= R.PLANS ? "Your list is full" : undefined);
-  /** Haggling, for an offer from anyone. */
-  function haggle(s, el, o) {
-    const b = el.querySelector("[data-do=haggle]");
-    hide(b, !!o.firm);
-    if (o.firm) return;
-    const on = R.planned(s, "haggle", o.id);
-    set(b, on ? "On your list" : "Haggle");
-    off(b, !R.canDo(s, "haggle", o.id));
-    const label = `Haggle with ${o.name}: ${months(R.TASKS.haggle)}, ${odds(s, "haggle")} chance of 12% more`;
-    if (b.title !== label) { b.title = label; b.setAttribute("aria-label", on ? `Haggling with ${o.name} is on your list` : label); }
-  }
   const EXTRA = { training: "gpu", chat: "ram", agents: "cpu" };
   function offerCard(o) {
     const part = EXTRA[o.job];
-    return make(`<article class="offer"><div class="who"><b></b><span class="job">${icon(part)}Extra ${C.PARTS[part].short}</span></div><p class="pay"><span></span><span class="price"></span></p><p class="terms"></p><p class="needs"></p><p class="rush"></p><div class="ps-row"><button type="button" class="ps-btn--primary ps-btn--sm" data-do="sign"></button><button type="button" class="ps-btn--sm" data-do="first"></button><button type="button" class="ps-btn--sm" data-do="haggle">Haggle</button><button type="button" class="ps-btn--quiet ps-btn--sm" data-do="pass">Pass</button></div></article>`);
+    return make(`<article class="offer"><div class="who"><b></b><span class="job">${icon(part)}Extra ${C.PARTS[part].short}</span></div><p class="pay"><span></span><span class="price"></span></p><p class="terms"></p><p class="needs"></p><div class="ps-row"><button type="button" class="ps-btn--primary ps-btn--sm" data-do="sign"></button><button type="button" class="ps-btn--quiet ps-btn--sm" data-do="pass">Pass</button></div></article>`);
   }
   function renderSell() {
     const s = S();
@@ -94,35 +82,24 @@
     set($("pitch-what"), full(s) ?? (!R.roomy(s) ? (s.desk.length > 2 ? "Answer some offers first" : "Offers are on the way") : undefined) ?? `${months(R.takes(s, "pitch"))} of your time`);
     off($("pitch"), !R.canDo(s, "pitch", app.job));
     hide($("giant"), (s.best ?? 0) < R.GIANT);
-    set($("giant-what"), R.planned(s, "giant") ? "On your list" : s.t < (s.nextBig ?? 0) ? `Nobody’s taking calls for ${months(s.nextBig - s.t)}` : full(s) ?? `${months(R.takes(s, "giant"))}, ${odds(s, "giant")} chance`);
+    set($("giant-what"), R.planned(s, "giant") ? "On your list" : s.t < (s.nextBig ?? 0) ? `Nobody’s taking calls for ${months(s.nextBig - s.t)}` : full(s) ?? `${months(R.takes(s, "giant"))}, ${odds(s)} chance`);
     off($("giant"), !R.canDo(s, "giant", app.job));
     hide($("desk-h"), !s.desk.length);
     sync($("desk"), s.desk, offerCard, (el, o) => {
-      const going = o.price / (R.rate(s.t) * C.JOBS[o.job].price * R.priceUp(s));
+      const going = R.going(s, o);
       set(el.querySelector("b"), o.name);
       cls(el, "is-big", o.big);
       cls(el, "is-caller", o.came);
       set(el.querySelector(".pay > span"), `${mw(o.mw)} for ${money(o.mw * o.price)} a month`);
-      const f = o.first;
-      const rush = el.querySelector(".rush");
-      hide(rush, !f);
-      hide(el.querySelector("[data-do=first]"), !f);
-      if (f) {
-        const wait = R.soonest(s, o);
-        set(rush, `They’ll pay ${pct(f.more)} more to be built first, within ${f.due} months. ${wait > f.due ? "You couldn’t make it." : `You could do it in ${months(wait)}.`}`);
-        set(el.querySelector("[data-do=first]"), `First, for ${pct(f.more)} more`);
-      }
-      set(el.querySelector(".terms"), `${o.came ? "They came to you. " : ""}For ${o.months} months. Build it within ${o.due}.`);
+      set(el.querySelector(".terms"), `${o.came ? (o.due <= 6 ? "They came to you, in a hurry. " : "They came to you. ") : ""}For ${years(o.months)}. Build it within ${o.due} months.`);
       const a = R.afford(s, o);
       const cost = el.querySelector(".needs");
       set(cost, a.buy < 0.05 ? "You already have what it takes." : `Costs ${money(a.buy)} to build. ${{ yes: "You can afford it.", lease: "You’d have to lease some of it.", no: "That’s more than you have." }[a.can]}`);
       cls(cost, "is-good", a.can === "yes");
       cls(cost, "is-poor", a.can === "no");
-      haggle(s, el, o);
-      hide(el.querySelector("[data-do=haggle]"), !!o.firm || !later(s, 5));
       const p = el.querySelector(".price");
-      set(p, going > 1.06 ? "Pays well" : going < 0.95 ? "Pays little" : "");
-      cls(p, "is-good", going > 1.06);
+      set(p, going > 1.12 ? "Pays well" : going < 0.95 ? "Pays little" : "");
+      cls(p, "is-good", going > 1.12);
       cls(p, "is-poor", going < 0.95);
       const b = el.querySelector("[data-do=sign]");
       set(b, o.deposit ? `Sign, get ${money(o.deposit * o.mw * o.price)}` : "Sign");
@@ -160,16 +137,13 @@
     if (x.what === "pitch") return `Pitching ${MAKERS[x.on]}`;
     if (x.what === "giant") return "Chasing someone enormous";
     if (x.what === "raise") return "Pitching investors";
-    if (x.what === "hurry") { const o = s.orders.find((y) => y.id === x.on); return o ? `Hurrying ${C.PARTS[C.OPTIONS[o.opt].part].short}` : "Hurrying an order"; }
-    return `Haggling with ${[...s.desk, ...s.deals].find((y) => y.id === x.on)?.name ?? "someone"}`;
+    const o = s.orders.find((y) => y.id === x.on);
+    return o ? `Hurrying ${C.PARTS[C.OPTIONS[o.opt].part].short}` : "Hurrying an order";
   }
   function renderTime() {
     const s = S();
     hide($("time"), s.over);
     hide($("free"), s.todo.length > 0);
-    const rest = !!app.speed && !s.event && idle(s);
-    set($("free-what"), rest ? "Time waits for you." : "You’re free.");
-    hide($("run"), !rest);
     sync($("todos"), s.todo, () => make('<li><span class="what"></span><span class="left"></span><button type="button" aria-label="">×</button><i class="track"><i></i></i></li>'), (el, x) => {
       const now = x === s.todo[0];
       cls(el, "is-now", now);
@@ -183,7 +157,7 @@
   }
   $("todos").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { R.drop(S(), +b.closest("li").dataset.id); render(); } });
 
-  /* What GPUs rent for, so far. It only ever climbs, and it's why holding on pays. */
+  /* What GPUs rent for, so far: the climb that makes holding on pay. */
   let priced = "";
   function renderMarket() {
     const s = S();
@@ -193,9 +167,10 @@
     if ($("market").hidden || key === priced) return;
     priced = key;
     const span = Math.max(12, s.t);
-    const from = R.hourly(0);
-    const y = (v) => 36 - ((v - from) / Math.max(0.3, now - from)) * 32;
-    $("market-line").setAttribute("d", Array.from({ length: 41 }, (_, i) => (s.t * i) / 40).map((t, i) => `${i ? "L" : "M"}${((t / span) * 298 + 1).toFixed(1)} ${y(R.hourly(t)).toFixed(1)}`).join(""));
+    const was = Array.from({ length: 41 }, (_, i) => R.hourly((s.t * i) / 40));
+    const low = Math.min(...was);
+    const y = (v) => 36 - ((v - low) / Math.max(0.6, Math.max(...was) - low)) * 32;
+    $("market-line").setAttribute("d", was.map((v, i) => `${i ? "L" : "M"}${(((s.t * i) / 40 / span) * 298 + 1).toFixed(1)} ${y(v).toFixed(1)}`).join(""));
     set($("market-now"), `$${now.toFixed(2)} an hour`);
     const up = now / R.hourly(Math.max(0, s.t - 12)) - 1;
     set($("market-what"), `${up > 0.005 ? `Up ${pct(up)} in a year. ` : ""}${C.ERAS[R.era(s.t)].news ?? "Hardly anyone’s heard of you yet."}`);
@@ -225,28 +200,15 @@
     const id = +b.closest(".offer").dataset.id;
     const first = S().goals.sign === undefined;
     if (b.dataset.do === "sign") { if (R.sign(S(), id) && first) go("build"); }
-    else if (b.dataset.do === "first") R.sign(S(), id, true);
-    else if (b.dataset.do === "haggle") R.plan(S(), "haggle", id);
     else R.pass(S(), id);
     render();
   });
 
   /* ---------- building ---------- */
 
-  let sizes = "";
   /** A handy amount to order for a company this big. */
   const size = (s) => 10 ** Math.max(0, Math.floor(Math.log10(Math.max(1, s.best ?? 1))) - 1);
-  function renderSizes() {
-    const s = S();
-    const p = size(s);
-    const list = [p, p * 10];
-    if (list.join() === sizes) return;
-    sizes = list.join();
-    if (typeof app.qty === "number" && !list.includes(app.qty)) app.qty = list.reduce((a, b) => (Math.abs(b - app.qty) < Math.abs(a - app.qty) ? b : a));
-    const el = document.createElement("div");
-    $("qty").replaceChildren(el);
-    Playset.choice(el, { label: "How much to order", value: app.qty, options: [{ id: "need", name: "Need" }, { id: "ahead", name: "Ahead" }, ...list.map((n) => ({ id: n, name: mw(n) }))], onPick: (id) => { app.qty = id; render(); } });
-  }
+  Playset.choice($("qty"), { label: "How much to order", value: app.qty, options: [{ id: "need", name: "Need" }, { id: "ahead", name: "Ahead" }], onPick: (id) => { app.qty = id; render(); } });
   for (const part of R.PART_IDS) {
     const row = make(`<article class="part" data-part="${part}">
       <div class="head">${icon(part)}<h3>${C.PARTS[part].name}</h3><span class="mood"></span><b class="flag"></b></div>
@@ -259,13 +221,11 @@
   }
   /** How many MW a tap on this would order. */
   function amount(s, id) {
-    if (typeof app.qty === "number") return app.qty;
     const n = app.qty === "ahead" ? R.ahead(s, id) : R.short(s, C.OPTIONS[id].part);
     return Math.max(1, Math.min(n || size(s), R.wise(s, id))); // with nothing short, it's a bit extra
   }
   function renderBuild() {
     const s = S();
-    renderSizes();
     const slow = s.stage < 3 || R.on(s, "coo") ? null : s.orders.filter((o) => R.canChase(o) && o.left > 0.7).sort((x, y) => y.left - x.left)[0];
     for (const row of $("parts").children) {
       const part = row.dataset.part;
@@ -297,8 +257,8 @@
         const show = n || 1;
         const wait = R.waitOf(s, id);
         set(b.querySelector(".c1"), `${mw(show)}, ${money(show * R.costOf(s, id))}`);
-        set(b.querySelector(".c2"), `+${money(show * R.runOf(s, id, s.own[id] + show))} a month, here in ${months(wait)}`);
-        off(b, s.over || !n || n > (typeof app.qty === "string" ? R.wise(s, id) : R.most(s, id)));
+        set(b.querySelector(".c2"), `+${money(show * R.runOf(s, id, s.own[id] + show))}/mo, in ${months(wait)}`);
+        off(b, s.over || !n || n > R.wise(s, id));
       }
       // Only the slowest order, since that's the one holding things up.
       const hurry = row.querySelector(".hurry");
@@ -388,11 +348,10 @@
     const some = R.planned(s, "raise") ? "On your list" : s.deals.length >= R.TABLE ? "Answer the ones you have first" : s.stake * (1 - app.slice) < R.KEEP ? "You’d own too little to stay in charge" : full(s) ?? `${months(R.takes(s, "raise"))}, for cash worth about ${money(app.slice * R.worth(s))}`;
     set($("woo-what"), some);
     off($("woo"), !R.canDo(s, "raise", app.slice));
-    sync($("deals"), s.deals, () => make('<article class="offer"><div class="who"><b></b></div><p class="pay"><span></span><span class="price"></span></p><p class="terms"></p><div class="ps-row"><button type="button" class="ps-btn--primary ps-btn--sm" data-do="take">Take it</button><button type="button" class="ps-btn--sm" data-do="haggle">Haggle</button><button type="button" class="ps-btn--quiet ps-btn--sm" data-do="no">Pass</button></div></article>'), (el, d) => {
+    sync($("deals"), s.deals, () => make('<article class="offer"><div class="who"><b></b></div><p class="pay"><span></span><span class="price"></span></p><p class="terms"></p><div class="ps-row"><button type="button" class="ps-btn--primary ps-btn--sm" data-do="take">Take it</button><button type="button" class="ps-btn--quiet ps-btn--sm" data-do="no">Pass</button></div></article>'), (el, d) => {
       const can = R.canTake(s, d);
       const now = d.pay / (d.share * R.worth(s)); // against what that slice is worth today
       set(el.querySelector("b"), d.name);
-      haggle(s, el, d);
       set(el.querySelector(".pay > span"), `${money(d.pay)} for ${pct(d.share)}`);
       set(el.querySelector(".terms"), can ? `You’d own ${Math.round(s.stake * (1 - d.share) * 100)}%.` : "You’d own too little to stay in charge.");
       off(el.querySelector("[data-do=take]"), !can);
@@ -430,7 +389,6 @@
     if (!b) return;
     const id = +b.closest(".offer").dataset.id;
     if (b.dataset.do === "take") R.take(S(), id);
-    else if (b.dataset.do === "haggle") R.plan(S(), "haggle", id);
     else R.decline(S(), id);
     render();
   });
@@ -524,7 +482,7 @@
   function tell(n) {
     switch (n.what) {
       case "arrived": return `${mw(n.n)} of ${C.PARTS[C.OPTIONS[n.opt].part].short} arrived.`;
-      case "renewed": return `${n.name} renewed ${mw(n.mw)} at today’s price.`;
+      case "renewed": return `${n.name} renewed ${mw(n.mw)}${n.up ? `, for ${pct(n.up)} more` : ""}.`;
       case "ended": return `${n.name}’s contract ended, and they moved on.`;
       case "missed": return `You’re late for ${n.name}. Your reputation took a knock.`;
       case "aunt": return `Your aunt covered the bills with ${money(n.n)}. She says you look thin.`;
@@ -536,8 +494,6 @@
       case "raised": return "An investor has made an offer.";
       case "giant": return "Someone enormous said yes. The offer’s on your desk.";
       case "snub": return "Someone enormous said no. Try again in a couple of months.";
-      case "haggled": return `${n.name} came up 12%.`;
-      case "firm": return `${n.name} won’t budge.`;
       case "listed": return `You’re public, and ${money(n.n)} richer.`;
       case "results": return `Sales are ${moved(n.grew)}. They expected ${pct(n.hope)}. The stock is ${moved(n.move)}.`;
       case "rescue": return `You ran out of money. Investors put in ${money(n.n)} and took a quarter of your shares.`;
@@ -557,7 +513,7 @@
     logged = key;
     if (first || !top || top.what === "arrived") return;
     say(tell(top));
-    if (["came", "era", "aunt", "missed", "quit", "ended", "goal", "deal", "listed", "results", "giant", "snub", "haggled", "firm", "raised"].includes(top.what) || top.after) { flash = tell(top); flashUntil = performance.now() + (top.what === "era" ? 9000 : 4500); }
+    if (["came", "era", "aunt", "missed", "quit", "ended", "renewed", "goal", "deal", "listed", "results", "giant", "snub", "raised"].includes(top.what) || top.after) { flash = tell(top); flashUntil = performance.now() + (top.what === "era" ? 9000 : 4500); }
   }
   const say = (text) => set($("say"), text);
 
@@ -577,20 +533,20 @@
   function advice(s) { // "tab>words", when there's somewhere to go
     if (s.over) return "";
     if (waiting(s) && s.stage < 2) return s.desk.length ? "Your old roommate needs computers for a chatbot. It’s a start." : "sell>Pitch for a customer.";
-    if (s.event) return "Take your time. Everything waits for your answer.";
     if (!app.speed) return "Paused. You can still sign, order and plan.";
     const need = R.PART_IDS.filter((p) => R.short(s, p));
     if (!s.books.length) return s.desk.length ? "sell>Sign someone." : s.todo.length ? "Someone will bite soon." : "sell>Pitch for a customer.";
     if (s.goals.live === undefined) {
-      if (need.length) return need.length === 5 ? "build>Five parts to order." : `build>${need.length} more to order.`;
+      if (need.length) return need.length === 4 ? "build>Four parts to order." : `build>${need.length} more to order.`;
       return s.todo.length ? "It’s all on the way." : "sell>It’s all on the way. Pitch for your next customer.";
     }
     const months = s.now.profit < 0 ? R.room(s) / -s.now.profit : 99;
     if (months < 4) return "shares>You’re almost out of money. Sign someone, pitch investors, or end some leases.";
+    if (s.event) return "There’s a question for you. No hurry.";
     const late = s.books.filter((c) => c.due <= s.t && c.served < 0.995).length;
     const has = (id) => R.on(s, id); // someone else's job now
     if ((need.length || late) && has("coo")) return `${late ? "You’re running late, but y" : "Y"}our operations chief is on it.`;
-    if (need.length) return `build>${late ? "You’re late! " : ""}Build ${need.length === 5 ? "all five parts" : need.map((p) => C.PARTS[p].short).join(", ").replace(/, ([^,]*)$/, " and $1")} for your contracts.`;
+    if (need.length) return `build>${late ? "You’re late! " : ""}Build ${need.length === 4 ? "all four parts" : need.map((p) => C.PARTS[p].short).join(", ").replace(/, ([^,]*)$/, " and $1")} for your contracts.`;
     if (late) return "build>You’re late! Hurry your orders.";
     if (!s.todo.length && !s.desk.length && !has("aide")) return "sell>Pitch your next customer.";
     if (s.desk.some((o) => o.big)) return "sell>Someone enormous has called. Can you build it in time?";
@@ -608,7 +564,6 @@
   function lesson(s) {
     const left = R.lessons(s);
     const is = (id) => left.includes(id);
-    if (is("haggle") && later(s, 5) && s.desk.some((o) => !o.firm)) return "sell>Try haggling over an offer before you sign it.";
     if (is("hurry") && s.stage >= 3 && s.orders.some((o) => R.canChase(o) && o.left > 0.7)) return "build>Try hurrying something you’ve ordered.";
     if (is("raise") && s.met && R.canDo(s, "raise", 0.05)) return "shares>See what investors would pay. You can always say no.";
     if (is("hire") && s.stage >= 4 && (Object.keys(C.STAFF).some((id) => R.hireCost(s, id) < 0.4 * R.budget(s)) || Object.keys(C.UPGRADES).some((id) => R.ready(s, id) && C.UPGRADES[id].cost < 0.4 * R.budget(s)))) return "grow>You can afford some help. Have a look.";
@@ -735,17 +690,15 @@
   /* ---------- tips ----------
      A line or two the first time each new thing turns up, and never again. */
   const TIPS = [
-    { id: "build", tab: "build", at: ".part.is-short", when: (s) => s.goals.live === undefined && R.PART_IDS.some((p) => R.short(s, p)), past: (s) => !R.PART_IDS.some((p) => R.short(s, p)), name: "Build it", text: "Every contract needs five parts. Leasing is cheap today. Buying is cheap every month after. Take your time: the clock waits." },
+    { id: "build", tab: "build", at: ".part.is-short", when: (s) => s.goals.live === undefined && R.PART_IDS.some((p) => R.short(s, p)), past: (s) => !R.PART_IDS.some((p) => R.short(s, p)), name: "Build it", text: "Every contract needs these four. Leasing is cheap today. Buying is cheaper in the end. Need a moment? Pause." },
     { id: "pitch", tab: "sell", at: "#pitching", when: (s) => s.stage >= 2, past: (s) => s.todo.length > 0 || s.books.length > 1 || s.stage > 2, name: "Find more customers", text: "Pick who to pitch. It takes a few weeks of your time, and brings two offers." },
     { id: "low", tab: "shares", at: "#woo", when: (s) => s.met && low(s), name: "Money’s running low", text: "Pitch investors for some. If you run out, they save you and take a quarter of your shares." },
     { id: "money", tab: "money", at: ".sea", when: (s) => s.stage >= 3, name: "You’re live!", text: "Money’s coming in. This chart shows what the company’s worth." },
     { id: "grow", tab: "grow", at: "#staff", when: (s) => s.stage >= 4, name: "Get some help", text: "Hire people and buy upgrades here. More turn up as you grow." },
-    { id: "time", at: "#time", when: (s) => s.todo.length > 0, name: "Your time", text: "You’re one person, so it’s one thing at a time. Line up to three more. When the list is empty, time waits for you." },
+    { id: "time", at: "#time", when: (s) => s.todo.length > 0, name: "Your time", text: "You’re one person, so it’s one thing at a time. Line up to three more." },
     { id: "grown", at: ".when", when: (s) => s.soft > 0 && s.soft < 1, name: "You know the ropes", text: "Your introductory prices are ending. Costs climb to normal over the next two years, and lenders will start to back you." },
     { id: "debt", at: "#to-spend", when: (s) => s.stage >= 3 && R.credit(s) > 0 && (s.soft > 0 || s.debt > 0), name: "Lenders like you", text: "To spend now counts what they’d lend. Owing money while you build is normal, and nobody gets big without it." },
-    { id: "haggle", tab: "sell", at: ".offer [data-do=haggle]:not([hidden])", when: (s) => later(s, 5) && s.desk.some((o) => !o.firm), name: "Haggling", text: "A couple of weeks of your time, for a good chance at 12% more." },
     { id: "came", tab: "sell", at: "#desk .is-caller", when: (s) => s.desk.some((o) => o.came), past: (s) => !s.desk.some((o) => o.came), name: "They’re calling you", text: "There aren’t enough GPUs to go around, so customers have started coming to you. They tend to pay more." },
-    { id: "first", tab: "sell", at: ".offer [data-do=first]:not([hidden])", when: (s) => s.desk.some((o) => o.first), past: (s) => !s.desk.some((o) => o.first), name: "Front of the line", text: "They’ll pay extra to be built first. If you’re late, the extra goes, so check how soon you could do it." },
     { id: "giant", tab: "sell", at: "#giant", when: (s) => (s.best ?? 0) >= R.GIANT, name: "Think bigger", text: "Chasing someone enormous takes months and might come to nothing. A good reputation helps." },
     { id: "score", at: ".stats .big", when: (s) => later(s, 2), name: "Keeping score", text: "Company value is the big number, and beside it is what your share is worth. Aim for a trillion." },
     { id: "owners", tab: "shares", at: "#woo", when: (s) => s.met, name: "Investors", text: "They swap cash for a slice of the company. Pick how much, and give them some of your time." },
@@ -756,7 +709,7 @@
     { id: "hurry", tab: "build", at: ".hurry:not([hidden])", when: (s) => s.stage >= 4 && s.orders.some(R.canChase), name: "Hurry", text: "Two weeks of your time gets this here a lot sooner." },
     { id: "jobs", tab: "sell", at: ".offer .job", when: (s) => later(s, 9) && s.desk.length > 0, name: "Customers differ", text: "This is what they need extra of. Pick customers who suit what you have." },
     { id: "back", tab: "build", at: ".back:not([hidden])", when: (s) => R.PART_IDS.some((p) => leaseOf(p) && R.spareLease(s, leaseOf(p)) > 0), name: "Spare leases", text: "You have more than you need. End a lease and you stop paying for it." },
-    { id: "ahead", tab: "build", at: "#qty", when: (s) => (s.best ?? 0) >= 5, name: "Build ahead", text: "Need orders just enough. Ahead orders extra of your own, so slow, cheap things are ready in time." },
+    { id: "ahead", tab: "build", at: "#qty", when: (s) => (s.best ?? 0) >= 5, name: "Build ahead", text: "Need orders just enough. Ahead orders extra of your own, since data centers take longer than customers will wait." },
     { id: "big", tab: "sell", at: ".offer.is-big", when: (s) => s.desk.some((o) => o.big), past: (s) => !s.desk.some((o) => o.big), name: "A giant said yes", text: "It’s a lot to build, and it pays well. Passing is fine if you’re not ready." },
     { id: "auto", tab: "grow", at: "#autos", when: (s) => Object.keys(C.UPGRADES).some((id) => C.UPGRADES[id].auto && s.up[id]), name: "One less job", text: "Your new hire is doing this for you. Switch it off any time to do it yourself." },
     { id: "covered", tab: "grow", at: "#autos", when: (s) => R.covered(s), name: "It runs itself", text: "Pitching, signing and ordering all happen without you now. Sit back, or save yourself for the big calls." },
@@ -781,7 +734,7 @@
   function renderTip() {
     const s = S();
     // A game from before there were tips already knows most of this.
-    app.tips ??= Object.fromEntries(TIPS.filter((t) => s.t > 1 && !["ahead", "big", "rep", "rename", "score", "owners", "float", "buyback", "time", "haggle", "giant", "grown", "debt", "covered", "came", "first"].includes(t.id) && t.when(s)).map((t) => [t.id, 1]));
+    app.tips ??= Object.fromEntries(TIPS.filter((t) => s.t > 1 && !["ahead", "big", "rep", "rename", "score", "owners", "float", "buyback", "time", "giant", "grown", "debt", "covered", "came"].includes(t.id) && t.when(s)).map((t) => [t.id, 1]));
     if (tip?.past?.(s)) read();
     // Its thing has gone. If they never saw the two together, it can come back with the next one.
     if (tip && !thing(tip)) { if (met) read(); else { tip = null; quiet = performance.now() + 1500; } }
@@ -936,7 +889,7 @@
 
   function show() {
     R.wake(S());
-    drawn = logged = sizes = priced = "";
+    drawn = logged = priced = "";
 
     shown = "?";
     app.qty = "need";
@@ -954,40 +907,22 @@
     if (e.key === " " && !e.target.closest("button")) { e.preventDefault(); setSpeed(app.speed ? 0 : before); } else if (e.key.toLowerCase() === "p" && !e.repeat) { if (S().stage >= 2 && !$("pitch").disabled) { R.plan(S(), "pitch", app.job); render(); } }
   });
 
-  /* With nothing on your list, time waits, so thinking never costs anything. "Let time run" sets it going
-     until there's something new to decide. */
-  let running = "";
-  const matters = (s) => `${s.desk.map((o) => o.id)} ${s.deals.map((d) => d.id)} ${R.PART_IDS.filter((p) => R.short(s, p))}`;
-  function idle(s) {
-    if (!app.set.wait || s.todo.length || R.covered(s)) { running = ""; return false; }
-    // Before there's anyone to pitch, it waits for the first five parts.
-    if (s.stage < 2) return R.PART_IDS.some((p) => R.short(s, p) && Object.keys(C.OPTIONS).some((id) => C.OPTIONS[id].part === p && R.open(s, id) && R.wise(s, id) > 0));
-    return running !== matters(s);
-  }
   $("next-go").addEventListener("click", (e) => {
     const to = e.currentTarget.dataset.tab;
     if (!to) { scrollTo(0, 0); $("banner").querySelector("h2").focus({ preventScroll: true }); return render(); }
     go(to);
     $("advice").focus({ preventScroll: true });
   });
-  $("run").addEventListener("click", () => { running = matters(S()); if (!app.speed) setSpeed(before); render(); $("advice").focus({ preventScroll: true }); });
 
-  /** Why time isn't passing, if it isn't. */
-  function stopped(s) {
-    if (!app.speed) return "Nothing happens while you’re paused. Pick a speed to carry on.";
-    if (s.event) return "Time’s waiting for your answer.";
-    return idle(s) ? "Time’s waiting for you. Put something on your list, or let time run." : "";
-  }
-  /* If it stays that way and nobody touches anything, say so beside the clock. */
+  /* If it's paused and nobody touches anything for a while, say so beside the clock. */
   let touched = performance.now();
   function nudge(s) {
-    const why = !s || s.over || waiting(s) || app.speed || tip || shown === "over" || document.hidden || document.querySelector("dialog[open]") ? "" : stopped(s);
-    if (!why || document.hidden) touched = performance.now();
-    const on = !!why && performance.now() - touched > 15000;
+    const busy = !s || app.speed || s.over || waiting(s) || tip || document.hidden || document.querySelector("dialog[open]");
+    if (busy) touched = performance.now();
+    const on = !busy && performance.now() - touched > 15000;
     if (on === !$("nudge").hidden) return;
-    set($("nudge-text"), why);
     hide($("nudge"), !on);
-    if (on) { place($("nudge"), $("speed")); say(why); }
+    if (on) { place($("nudge"), $("speed")); say($("nudge-text").textContent); }
   }
   for (const x of ["pointerdown", "keydown"]) addEventListener(x, () => { touched = performance.now(); hide($("nudge"), true); }, true);
 
@@ -1002,13 +937,10 @@
     const s = S();
     nudge(s);
     if (!s || !app.speed || s.over || waiting(s) || document.hidden || document.querySelector("dialog[open]")) return;
-    if (stopped(s)) return;
     owed += (gone * app.speed) / MONTH;
     while (owed >= 0.01) {
       R.step(s, Math.min(owed, 0.05));
       owed -= Math.min(owed, 0.05);
-      if (s.event) scrollTo(0, 0);
-      if (stopped(s)) { owed = 0; break; }
     }
     render();
     if (at - savedAt > 5000) { savedAt = at; save(); }

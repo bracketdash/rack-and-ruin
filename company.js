@@ -21,14 +21,20 @@
   const DESK = 6; // offers that fit on your desk
   const FIRED = 0.2; // with less of the company than this, the board replaces you
   const LATE = 0.15; // what a late contract costs, as a part of its price
+  const RAISE = 1.03; // what a renewal pays, against last time, at the very least
   const RENT = 0.25; // office and lawyers, every month
   const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
   /* ---------- the market ---------- */
 
   const year = (t) => t / 12;
-  /** The going rate for a MW, each month. It rises faster as the years go by. */
-  const rate = (t) => { const y = Math.min(12, year(t)); return 0.76 * (1 + 0.02 * y + 0.03 * y ** 2) * 1.05 ** (year(t) - y); };
+  /**
+   * The going rate for a MW, each month. It only ever climbs, and faster as time goes on: slowly while GPUs can be
+   * had, close to the real price by late 2026, and after that it's a guess.
+   */
+  const rate = (t) => { const y = Math.min(12, year(t)); return 1.2 * (1 + 0.01 * y ** 2.45) * 1.05 ** (year(t) - y); };
+  /** What GPUs cost against 2023. Chipmakers charge more when their customers do. */
+  const dear = (t) => Math.sqrt(rate(t) / rate(0));
   /** How big a typical offer is, in MW. It keeps doubling, and until year 12 each doubling comes sooner. */
   const demand = (t) => { const y = Math.min(12, year(t)); return 1.4 * 2 ** (0.42 * y + 0.05 * y ** 2 + (year(t) - y) * 1.2); };
   /** The same rate the way people quote it: what one GPU rents for, each hour. A megawatt runs about 700. */
@@ -51,23 +57,52 @@
   /** `gentle` is for someone new: see "a gentle start". */
   function found(seed = 1, gentle = false) {
     const s = {
-      v: 1, seed: seed | 0, t: 0, cash: 10, debt: 0, kit: 0, stake: 0.8, name: "ChipBraid", renames: 0, rep: 50,
+      v: 1, rules: 2, seed: seed | 0, t: 0, cash: 16, debt: 0, kit: 0, stake: 0.8, name: "ChipBraid", renames: 0, rep: 50,
       own: Object.fromEntries(Object.keys(OPTIONS).map((id) => [id, 0])), orders: [], desk: [], books: [],
       staff: { sales: 0, crew: 0, engineers: 0 }, up: {}, auto: {},
       ram: 1, ramTo: 1, cuts: null, event: null, nextEvent: 16, seen: [], next: 1,
       soft: gentle ? 1 : 0, used: {},
       month: { in: 0, out: 0 }, past: [], good: 0, goals: {}, rescues: 0, made: 0, deepest: 0, over: false, news: [],
     };
-    if (gentle) s.cash = 30;
+    if (gentle) s.cash = 45;
     wake(s);
     // Someone you know needs a little compute, so there's something to start with.
-    s.desk.push({ id: s.next++, name: "Your old roommate", job: "chat", mw: 1, price: 0.9, months: 30, due: 9, deposit: 1 });
+    s.desk.push({ id: s.next++, name: "Your old roommate", job: "chat", mw: 1, price: 1.4, months: 30, due: 9, deposit: 1 });
     s.now = flows(s);
     return s;
   }
 
-  /** Whatever a game saved before there were investors is missing. */
+  /** A game from before data centers came with their power, when a MW cost and earned about two thirds as much. */
+  function convert(s) {
+    const K = 1.55;
+    s.rules = 2;
+    const { grid = 0, gas = 0, solar = 0, reactor = 0, colo = 0, buyout = 0, campus = 0, ...rest } = s.own;
+    // What was your own stays your own, and runs on whichever plants there were.
+    let left = buyout + campus;
+    const take = (n) => { const m = Math.min(n, left); left -= m; return m; };
+    const nuclear = take(reactor);
+    const own = take(gas);
+    s.own = Object.fromEntries(Object.keys(OPTIONS).map((id) => [id, rest[id] ?? 0]));
+    Object.assign(s.own, { colo, reactor: nuclear, gas: own, campus: left });
+    s.orders = s.orders.filter((o) => !["grid", "gas", "solar", "reactor"].includes(o.opt));
+    for (const o of s.orders) if (o.opt === "buyout") o.opt = "campus";
+    if (s.cuts?.part === "power") s.cuts = null;
+    s.todo = s.todo?.filter((x) => x.what !== "haggle");
+    delete s.up.haggler;
+    delete s.auto.haggler;
+    for (const k of ["cash", "debt", "kit", "deepest", "rescued"]) if (s[k]) s[k] *= K;
+    for (const c of [...s.desk, ...s.books]) { c.price *= K; delete c.first; delete c.usual; delete c.firm; }
+    for (const d of s.deals ?? []) { d.pay *= K; delete d.firm; }
+    s.past = s.past.map(([cash, debt, profit, live, value]) => [cash * K, debt * K, profit * K, live, value === undefined ? value : value * K]);
+    if (s.pub) { s.pub.sales *= K; s.pub.shares *= K; }
+    if (s.event?.pay) s.event.pay *= K;
+    s.era = era(s.t);
+    s.now = flows(s);
+  }
+
+  /** Whatever an older saved game is missing. */
   function wake(s) {
+    if (!s.rules) convert(s);
     s.deals ??= []; // offers from investors
     if (!s.todo) for (const id in s.staff) s.staff[id] = Math.min(STAFF[id].max, Math.ceil(s.staff[id] / 3)); // they used to be hired one by one
     s.todo ??= []; // what you're doing, and what's next
@@ -86,7 +121,7 @@
      customers, and nobody to borrow from, so there's no debt to be alarmed by. It stays that way until they've
      used every part of the game a few times, or have plainly outgrown it, and then fades to 0 (the usual
      game) over the next year and a half. */
-  const LESSONS = { sign: 5, power: 3, space: 3, gpu: 3, cpu: 3, ram: 3, pitch: 4, hurry: 2, haggle: 2, raise: 2, hire: 3 };
+  const LESSONS = { sign: 6, space: 4, gpu: 4, cpu: 4, ram: 4, pitch: 6, hurry: 4, raise: 2, hire: 5 };
   const OUTGROWN = 60; // MW
   const FADE = 24; // months
   let helping = false; // what your people do for you teaches you nothing
@@ -124,7 +159,7 @@
 
   /** What each MW of a job uses, with your upgrades. */
   function uses(s, part, of) {
-    return of.uses[part] * (part === "power" && s.up.liquid ? 0.88 : (part === "cpu" || part === "ram") && s.up.schedule ? 0.88 : 1);
+    return of.uses[part] * (part === "space" && s.up.liquid ? 0.88 : (part === "cpu" || part === "ram") && s.up.schedule ? 0.88 : 1);
   }
   const have = (s, part) => {
     let n = 0;
@@ -141,6 +176,7 @@
     const o = OPTIONS[id];
     let cost = o.cost;
     if (o.part === "gpu" && !o.lease && s.up.volume) cost *= 0.88;
+    if (o.part === "gpu") cost *= dear(s.t);
     if (o.swings) cost *= s.ram;
     if (o.part === "ram" && s.up.fab) cost = Math.min(cost, o.cost * 0.5);
     if (o.part === "gpu" || o.part === "cpu" || o.part === "ram") cost *= deal(s);
@@ -148,7 +184,7 @@
   }
   function runOf(s, id, n = s.own[id]) {
     const o = OPTIONS[id];
-    return (o.lease ? o.run * (1 + n / market(s.t)) : o.run) * (1 - 0.45 * s.soft);
+    return (o.lease ? o.run * (1 + n / market(s.t)) : o.run) * (o.part === "gpu" ? dear(s.t) : 1) * (1 - 0.45 * s.soft);
   }
   function waitOf(s, id) {
     const o = OPTIONS[id];
@@ -163,7 +199,7 @@
   /** Lenders watch the stock: 0.8 when it's very low, 1.2 when it's very high. */
   const trust = (s) => (s.pub ? clamp(1 + 0.4 * (s.pub.mood - 1), 0.8, 1.2) : 1);
   const credit = (s) => clamp(1.25 - 1.67 * s.soft, 0, 1); // lenders turn up once a gentle start is a quarter over
-  const limit = (s) => { const l = lender(s); return (10 + (l.contracts * backlog(s) + l.kit * s.kit) * trust(s)) * credit(s); };
+  const limit = (s) => { const l = lender(s); return (15 + (l.contracts * backlog(s) + l.kit * s.kit) * trust(s)) * credit(s); };
   /** Money you could spend today: cash, and what lenders would still give you. */
   const room = (s) => s.cash + Math.max(0, limit(s) - s.debt);
 
@@ -317,19 +353,24 @@
     const known = CUSTOMERS[job][era(s.t)];
     const names = known.filter((n) => ![...s.desk, ...s.books].some((c) => c.name === n));
     const list = names.length ? names : known;
-    const months = [18, 24, 30, 36, 48][Math.floor(random(s) * 5)];
+    const months = [24, 30, 36, 48, 60][Math.floor(random(s) * 5)];
     const good = 1 + 0.4 * standing(s);
     const mw = nice(demand(s.t) * good * 2 ** (random(s) * 3 - 1.4) * (s.up.federal ? 1.4 : 1));
-    const price = rate(s.t) * JOBS[job].price * (0.9 + random(s) * 0.26) * (1.04 - months / 600) * favor(s) * priceUp(s);
-    return { id: s.next++, name: list[Math.floor(random(s) * list.length)], job, mw, price, months, due: 8 + Math.floor(random(s) * 6) + Math.round(3 * s.soft), deposit: Math.floor(random(s) * 4) + Math.round(4 * s.soft) };
+    const deposit = Math.floor(random(s) * 6) + Math.round(3 * s.soft);
+    // What's paid up front comes off the months after.
+    const price = rate(s.t) * JOBS[job].price * (0.9 + random(s) * 0.26) * (1.06 - months / 600) * favor(s) * priceUp(s) * (1 - deposit / months);
+    return { id: s.next++, name: list[Math.floor(random(s) * list.length)], job, mw, price, months, due: 8 + Math.floor(random(s) * 6) + Math.round(3 * s.soft), deposit };
   }
   const priceUp = (s) => (1 + 0.06 * s.staff.engineers) * (s.up.software ? 1.08 : 1) * (s.up.keynote ? 1.1 : 1);
-  /** Someone who's come to you. They pay more, the longer the shortage lasts, and later they'll pay extra to be built first. */
+  /** What an offer pays against the going rate, up front money included. */
+  const going = (s, o) => o.price / (1 - o.deposit / o.months) / (rate(s.t) * JOBS[o.job].price * priceUp(s));
+  /** Someone who's come to you. They pay more, the longer the shortage lasts, and later some of them pay extra for speed. */
   function caller(s) {
     const o = newOffer(s);
+    const rich = era(s.t);
     o.came = true;
-    o.price *= 1.03 + 0.03 * era(s.t) + 0.06 * random(s);
-    if (era(s.t) >= 2 && random(s) < 0.6) o.first = { more: 0.1 + 0.05 * Math.floor(random(s) * 4), due: 4 + Math.floor(random(s) * 3) };
+    o.price *= 1.03 + 0.03 * rich + 0.06 * random(s);
+    if (rich >= 2 && random(s) < 0.5) { o.price *= 1.15; o.due = 6; }
     return o;
   }
   /** Someone enormous. */
@@ -342,25 +383,23 @@
     while (s.desk.length >= DESK) s.desk.shift();
     s.desk.push(o);
     s.made++;
-    if (on(s, "haggler")) { o.firm = true; if (random(s) < chance(s, "haggle")) o.price *= HAGGLE; }
   }
 
   /* ---------- your time ----------
-     You're one person. Pitching, courting investors, hurrying an order and haggling each take some of your
+     You're one person. Pitching, courting investors and hurrying an order each take some of your
      time, one thing at a time, and a few more can wait their turn. */
 
   const PLANS = 4; // what you're doing, and three more
-  const TASKS = { pitch: 1.5, giant: 3, raise: 1.5, hurry: 0.5, haggle: 0.4 }; // months
+  const TASKS = { pitch: 1.5, giant: 3, raise: 1.5, hurry: 0.5 }; // months
   const GIANT = 8; // MW you've run before anyone enormous will meet you
   const HURRY = 0.4; // of an order's whole wait
-  const HAGGLE = 1.12;
   /** How many months of your time it takes. A good name opens doors. */
   function takes(s, what) {
     const m = TASKS[what];
-    if (what === "hurry" || what === "haggle") return m;
+    if (what === "hurry") return m;
     return (m * (s.up.demo ? 0.67 : 1) * (what === "raise" ? 1 + 0.5 * s.asks : 1)) / ease(s);
   }
-  const chance = (s, what) => (what === "giant" ? 0.6 : 0.65) + 0.3 * standing(s);
+  const chance = (s) => 0.6 + 0.3 * standing(s); // that someone enormous says yes
   const canChase = (o) => !o.chased && o.left > 0;
   /** Space on the desk for what another pitch brings, so no offer is lost before it's been answered. */
   const roomy = (s) => s.desk.length + 2 * s.todo.filter((x) => x.what === "pitch").length <= DESK - 2;
@@ -372,10 +411,9 @@
     if (what === "raise") return SLICES.includes(on) && s.deals.length < TABLE && s.stake * (1 - on) >= KEEP && !planned(s, "raise");
     if (planned(s, what, on)) return false;
     if (what === "hurry") return s.orders.some((o) => o.id === on && canChase(o));
-    if (what === "haggle") return [...s.desk, ...s.deals].some((o) => o.id === on && !o.firm);
     return false;
   }
-  /** Put something on your calendar. `on` is the kind of customer, the slice of the company, or the order or offer it's about. */
+  /** Put something on your calendar. `on` is the kind of customer, the slice of the company, or the order it's about. */
   function plan(s, what, on) {
     if (!canDo(s, what, on)) return false;
     const n = takes(s, what);
@@ -386,7 +424,7 @@
   const drop = (s, id) => { s.todo = s.todo.filter((x) => x.id !== id); };
   function work(s, dt) {
     // Something that's no longer there to be done frees your time.
-    s.todo = s.todo.filter((x) => (x.what === "hurry" ? s.orders.some((o) => o.id === x.on) : x.what === "haggle" ? [...s.desk, ...s.deals].some((o) => o.id === x.on) : true));
+    s.todo = s.todo.filter((x) => x.what !== "hurry" || s.orders.some((o) => o.id === x.on));
     while (dt > 1e-9 && s.todo.length) {
       const x = s.todo[0];
       const n = Math.min(dt, x.left);
@@ -407,7 +445,7 @@
       put(s, o);
       say(s, "pitched", {});
     } else if (x.what === "giant") {
-      const won = random(s) < chance(s, "giant");
+      const won = random(s) < chance(s);
       s.nextBig = s.t + (won ? 6 : 2);
       if (won) put(s, bigOffer(s, x.on));
       say(s, won ? "giant" : "snub", {});
@@ -419,27 +457,20 @@
       const o = s.orders.find((y) => y.id === x.on);
       o.chased = 1;
       o.left = Math.max(0, o.left - HURRY * o.total);
-    } else if (x.what === "haggle") {
-      const o = [...s.desk, ...s.deals].find((y) => y.id === x.on);
-      const won = random(s) < chance(s, "haggle");
-      o.firm = true;
-      if (won) { if (o.pay) o.pay *= HAGGLE; else o.price *= HAGGLE; }
-      say(s, won ? "haggled" : "firm", { name: o.name });
     }
   }
 
   function add(s, o) {
-    s.books.push({ ...(o.usual && { usual: o.usual }), id: s.next++, name: o.name, job: o.job, mw: o.mw, price: o.price, big: o.big, months: o.months, left: o.months, due: s.t + o.due, served: 0 });
+    s.books.push({ id: s.next++, name: o.name, job: o.job, mw: o.mw, price: o.price, big: o.big, months: o.months, left: o.months, due: s.t + o.due, served: 0 });
     s.cash += o.deposit * o.mw * o.price;
     s.goals.sign ??= s.t;
     s.now = flows(s);
   }
-  /** Take an offer. `first` puts them at the front of the line, if they've asked: more money, sooner. */
-  function sign(s, id, first) {
+  /** Take an offer. */
+  function sign(s, id) {
     const i = s.desk.findIndex((o) => o.id === id);
-    if (i < 0 || s.over || (first && !s.desk[i].first)) return false;
-    const o = s.desk.splice(i, 1)[0];
-    add(s, first ? { ...o, due: o.first.due, price: o.price * (1 + o.first.more), usual: o.price } : o);
+    if (i < 0 || s.over) return false;
+    add(s, s.desk.splice(i, 1)[0]);
     use(s, "sign");
     return true;
   }
@@ -484,17 +515,6 @@
     const money = budget(s) + o.deposit * o.mw * o.price;
     return { can: then.buy <= money ? "yes" : then.least <= money ? "lease" : "no", buy: then.buy - now.buy, least: then.least - now.least };
   }
-  /** The soonest an offer could be running, in months, if you ordered the quickest of everything today. */
-  function soonest(s, o) {
-    let wait = 0;
-    for (const part of PART_IDS) {
-      const n = needed(s, part) + o.mw * uses(s, part, JOBS[o.job]) - have(s, part);
-      if (n <= 1e-6) continue;
-      for (const x of s.orders) if (OPTIONS[x.opt].part === part) wait = Math.max(wait, x.left);
-      if (n > coming(s, part) + 1e-6) wait = Math.max(wait, Math.min(...Object.keys(OPTIONS).filter((id) => OPTIONS[id].part === part && open(s, id)).map((id) => waitOf(s, id))));
-    }
-    return wait;
-  }
   /** What to order now so nothing's short, in the order it matters: [{ id, n, cost }]. It never spends the money for the bills. */
   function shopping(s) {
     const out = [];
@@ -535,7 +555,7 @@
   const spareLease = (s, id) => Math.max(0, Math.min(s.own[id], Math.floor(have(s, OPTIONS[id].part) - needed(s, OPTIONS[id].part) + 1e-6)));
 
   const finds = (s) => s.staff.sales * 0.08 * ease(s); // customers a month, from the sales teams
-  const sooner = (s) => 1 - 0.86 ** s.staff.crew; // off every order's wait, from the site crews
+  const sooner = (s) => 1 - 0.9 ** s.staff.crew; // off every order's wait, from the site crews
   const hireCost = (s, id) => STAFF[id].cost * STAFF[id].grow ** s.staff[id];
   function hire(s, id) {
     if (s.over || s.staff[id] >= STAFF[id].max || hireCost(s, id) > room(s)) return false;
@@ -576,6 +596,8 @@
     if (s.seen.length > 3) s.seen.shift();
     s.event = { id, ...EVENTS[id].size(s, kit(s)) };
   }
+  /** The quieter choice, for when nobody's choosing. It's always the last. */
+  const quiet = (s) => EVENTS[s.event.id].choices.length - 1;
   function answer(s, i) {
     const e = s.event;
     if (!e || s.over) return false;
@@ -615,7 +637,7 @@
     for (const o of s.orders) if (o.left <= 1e-9) { s.own[o.opt] += o.n; say(s, "arrived", { opt: o.opt, n: o.n }); }
     s.orders = s.orders.filter((o) => o.left > 1e-9);
 
-    // Contracts run only while they're served. A good name brings most of them back, at today's price.
+    // Contracts run only while they're served. A good name brings most of them back, and they pay more than last time.
     const total = s.books.reduce((n, c) => n + c.mw, 0) || 1;
     let late = 0;
     for (const c of s.books) {
@@ -623,7 +645,7 @@
       // Each promise counts once: there on time, or not.
       if (c.kept === undefined) {
         if (c.due <= s.t - dt) c.kept = true; // signed before promises were counted
-        else if (c.served >= 0.995) { c.kept = true; regard(s, Math.min(4, (30 * c.mw) / total)); } else if (c.due <= s.t) { c.kept = false; if (c.usual) c.price = c.usual; regard(s, -clamp((60 * c.mw) / total, 3, 12)); say(s, "missed", { name: c.name }); stir(s, 1 - Math.min(0.1, c.mw / total)); }
+        else if (c.served >= 0.995) { c.kept = true; regard(s, Math.min(4, (30 * c.mw) / total)); } else if (c.due <= s.t) { c.kept = false; regard(s, -clamp((60 * c.mw) / total, 3, 12)); say(s, "missed", { name: c.name }); stir(s, 1 - Math.min(0.1, c.mw / total)); }
       }
       if (c.due <= s.t) { if (c.served < 0.995) late += c.mw * (1 - c.served); }
     }
@@ -633,8 +655,9 @@
       const ended = c.left <= 0;
       if (ended && random(s) < 0.65 + 0.3 * standing(s)) {
         c.left = c.months;
-        c.price = Math.max(c.price, rate(s.t) * JOBS[c.job].price * favor(s) * priceUp(s));
-        say(s, "renewed", { name: c.name, mw: c.mw });
+        const was = c.price;
+        c.price = Math.max(was * RAISE, rate(s.t) * JOBS[c.job].price * favor(s) * priceUp(s));
+        say(s, "renewed", { name: c.name, mw: c.mw, up: c.price / was - 1 });
       } else {
         s.books = s.books.filter((x) => x !== c);
         if (!ended) regard(s, -10);
@@ -657,7 +680,10 @@
     }
 
     if (s.cuts && s.cuts.until <= s.t) s.cuts = null;
-    if (!s.event && s.t >= s.nextEvent && s.best > 0 && s.soft < 0.75) happen(s);
+    if (s.t >= s.nextEvent && s.best > 0 && s.soft < 0.75) {
+      if (s.event) answer(s, quiet(s)); // never answered: it goes the quiet way, so the next can be asked
+      happen(s);
+    }
 
     helping = true;
     chiefs(s);
@@ -685,17 +711,17 @@
   /** Your people do their jobs. */
   function chiefs(s) {
     if (on(s, "president")) {
-      if (s.event && !(afforded(s) && answer(s, 0))) answer(s, EVENTS[s.event.id].choices.length - 1);
+      if (s.event && !(afforded(s) && answer(s, 0))) answer(s, quiet(s));
       if (s.todo.length < 2 && canDo(s, "giant", "chat")) plan(s, "giant", suits(s));
     }
     if (on(s, "cro")) {
       for (const o of s.desk.slice())
-        if ((!o.big || on(s, "president")) && o.price >= rate(s.t) * JOBS[o.job].price * 0.95 * favor(s) * priceUp(s) && afford(s, o).can === "yes") sign(s, o.id);
+        if ((!o.big || on(s, "president")) && going(s, o) >= 0.95 * favor(s) && afford(s, o).can === "yes") sign(s, o.id);
       // A full desk helps nobody: the worst paid goes, but never one that's yours to decide.
       if (!roomy(s) && !s.todo.length) { const o = s.desk.filter((x) => !x.big || on(s, "president")).sort((a, b) => a.price / JOBS[a.job].price - b.price / JOBS[b.job].price)[0]; if (o) pass(s, o.id); }
     }
     if (on(s, "coo")) {
-      // Data centers and power first, since they take longest, then whatever goes in them.
+      // Data centers first, since they take longest, then whatever goes in them.
       for (const part of PART_IDS) {
         const n = short(s, part);
         if (!n) continue;
@@ -761,7 +787,7 @@
     g("live", s.now.live > 0);
     g("deep", s.debt >= 100);
     g("ten", s.now.live >= 10);
-    g("plant", s.own.gas + s.own.solar + s.own.reactor > 0);
+    g("plant", s.own.gas + s.own.reactor > 0);
     g("black", s.good >= 6);
     g("hundred", s.now.live >= 100);
     g("hands", covered(s));
@@ -799,5 +825,5 @@
     return `${n >= 10 || Number.isInteger(+n.toFixed(1)) ? Math.round(n) : n.toFixed(1)} MW`;
   }
 
-  return { PART_IDS, DESK, FIRED, LATE, priceUp, standing, favor, deal, renameCost, rename, budget, rate, demand, market, found, soonest, hourly, era, pull, caller, lessons, LESSONS, on, covered, suits, building, afford, credit, roomy, OUTGROWN, step, flows, lender, running, uses, have, coming, needed, short, costOf, runOf, waitOf, open, backlog, limit, room, worth, fortune, wake, trust, basis, TABLE, KEEP, FLOAT, SLICES, TASKS, PLANS, GIANT, HAGGLE, takes, chance, canDo, plan, planned, drop, bigOffer, put, canTake, take, decline, canList, listing, list, share, growth, backCost, BACK, MOST, canBuyBack, buyBack, borrow, repay, newOffer, sign, pass, most, wise, order, shopping, orderAll, ahead, handBack, spareLease, canChase, finds, sooner, hireCost, hire, ready, upgrade, happen, answer, pick, closeMonth, date, money, mw, nice, kit };
+  return { PART_IDS, DESK, FIRED, LATE, priceUp, standing, favor, deal, renameCost, rename, budget, rate, dear, going, demand, market, found, hourly, era, pull, caller, lessons, LESSONS, on, covered, suits, building, afford, credit, roomy, OUTGROWN, step, flows, lender, running, uses, have, coming, needed, short, costOf, runOf, waitOf, open, backlog, limit, room, worth, fortune, wake, trust, basis, TABLE, KEEP, FLOAT, SLICES, TASKS, PLANS, GIANT, takes, chance, canDo, plan, planned, drop, bigOffer, put, canTake, take, decline, canList, listing, list, share, growth, backCost, BACK, MOST, canBuyBack, buyBack, borrow, repay, newOffer, sign, pass, most, wise, order, shopping, orderAll, ahead, handBack, spareLease, canChase, finds, sooner, hireCost, hire, ready, upgrade, happen, answer, pick, closeMonth, date, money, mw, nice, kit };
 });

@@ -5,10 +5,10 @@ const R = require("../company.js");
 const C = require("../catalog.js");
 const near = (name, a, b, by = 1e-6) => check(name, Math.abs(a - b) <= by * Math.max(1, Math.abs(b)), { a, b });
 /** A company with plenty of cash, and this many MW of everything. */
-function rich(n = 0, cash = 1e4) {
-  const s = R.found(5);
+function rich(n = 0, cash = 1e4, seed = 5) {
+  const s = R.found(seed);
   Object.assign(s, { cash, desk: [], nextEvent: 1e9 });
-  for (const id of ["solar", "buyout", "gpuBuy", "cpuBuy", "ramSpot"]) s.own[id] = n;
+  for (const id of ["campus", "gpuBuy", "cpuBuy", "ramSpot"]) s.own[id] = n;
   s.now = R.flows(s);
   return s;
 }
@@ -49,19 +49,13 @@ section("your time", () => {
   eq("two offers, both of the kind you asked for", s.desk.map((o) => o.job), ["chat", "chat"]);
   R.drop(s, s.todo[0].id);
   eq("changing your mind", s.todo.map((x) => x.what), ["raise", "giant"]);
-  const o = s.desk[0];
-  R.drop(s, s.todo[0].id);
-  R.drop(s, s.todo[0].id);
-  const was = o.price;
-  R.plan(s, "haggle", o.id);
-  eq("no haggling twice at once", R.plan(s, "haggle", o.id), false);
-  pass(s, 0.45);
-  check("12% more, or not a penny", Math.abs(o.price - was * 1.12) < 1e-9 || o.price === was, [was, o.price]);
-  eq("and that’s their last word", R.plan(s, "haggle", o.id), false);
-  R.plan(s, "haggle", s.desk[1].id);
-  R.pass(s, s.desk[1].id);
+  R.order(s, "gpuBuy", 1);
+  const slow = s.orders[0];
+  s.todo = [];
+  eq("hurry an order, once", [R.plan(s, "hurry", slow.id), R.plan(s, "hurry", slow.id)], [true, false]);
+  s.orders = [];
   pass(s, 0.05);
-  eq("no use haggling with someone who’s gone", s.todo.length, 0);
+  eq("no use hurrying what’s already here", s.todo.length, 0);
   let yes = 0;
   for (let seed = 1; seed <= 300; seed++) {
     const g = rich(20);
@@ -134,12 +128,12 @@ section("serving", () => {
   for (const job in C.JOBS) {
     const x = rich(0);
     const k = contract(x, { job, mw: 10 });
-    for (const part of R.PART_IDS) { eq(`${job}: short of ${part}`, R.short(x, part), Math.ceil(10 * C.JOBS[job].uses[part])); R.order(x, { power: "grid", space: "colo", gpu: "gpuLease", cpu: "cpuLease", ram: "ramSpot" }[part], R.short(x, part)); eq(`${job}: then not (${part})`, R.short(x, part), 0); }
-    pass(x, 1.2);
+    for (const part of R.PART_IDS) { eq(`${job}: short of ${part}`, R.short(x, part), Math.ceil(10 * C.JOBS[job].uses[part])); R.order(x, { space: "colo", gpu: "gpuLease", cpu: "cpuLease", ram: "ramSpot" }[part], R.short(x, part)); eq(`${job}: then not (${part})`, R.short(x, part), 0); }
+    pass(x, 2.2);
     eq(`${job}: ordering what’s short is enough`, k.served, 1);
   }
   const two = rich(0);
-  Object.assign(two.own, { solar: 5, buyout: 5, gpuBuy: 1.2, cpuBuy: 5, ramSpot: 5 });
+  Object.assign(two.own, { campus: 5, gpuBuy: 1.2, cpuBuy: 5, ramSpot: 5 });
   const low = contract(two, { mw: 1, price: 1 });
   const high = contract(two, { mw: 1, price: 2 });
   eq("the better paid first", [high.served, low.served], [1, 0]);
@@ -165,11 +159,11 @@ section("being late", () => {
 
 section("buying", () => {
   const s = rich(0, 100);
-  eq("GPUs for 13 each", R.most(s, "gpuBuy"), 8);
-  eq("you can’t order more than you can pay for", R.order(s, "gpuBuy", 9), false);
+  eq("GPUs for 20 each", R.most(s, "gpuBuy"), 5);
+  eq("you can’t order more than you can pay for", R.order(s, "gpuBuy", 6), false);
   check("order two", R.order(s, "gpuBuy", 2));
-  eq("paid now", s.cash, 74);
-  eq("and lenders like equipment", s.kit, 26);
+  eq("paid now", s.cash, 60);
+  eq("and lenders like equipment", s.kit, 40);
   eq("not here yet", [R.have(s, "gpu"), R.coming(s, "gpu")], [0, 2]);
   R.order(s, "gpuBuy", 1);
   eq("orders at the same moment travel together", s.orders.map((o) => o.n), [3]);
@@ -179,12 +173,12 @@ section("buying", () => {
   pass(s, 0.5);
   near("two weeks later, two fifths of the wait is gone", s.orders[0].left, left - 0.5 - 0.4 * left);
   eq("and that’s all they’ll do", R.canDo(s, "hurry", id), false);
-  pass(s, 1.9);
+  pass(s, 2);
   eq("it arrives", [R.have(s, "gpu"), s.orders.length], [3, 0]);
   eq("locked until you have the upgrade", R.order(s, "reactor", 1), false);
   const l = rich(0);
   R.order(l, "colo", 5);
-  pass(l, 1.1);
+  pass(l, 2.1);
   contract(l, { mw: 2 });
   eq("three of the leases are spare", R.spareLease(l, "colo"), 3);
   R.handBack(l, "colo", 99);
@@ -205,12 +199,12 @@ section("money", () => {
   R.repay(s, 1e9);
   eq("paying it back", s.debt, 0);
   check("you can start your first contract with what you have", () => {
-    for (const [id, n] of [["gpuLease", 1], ["colo", 1], ["grid", 1], ["cpuLease", 1], ["ramSpot", 2]]) if (!R.order(s, id, n)) return false;
+    for (const [id, n] of [["gpuLease", 1], ["colo", 1], ["cpuLease", 1], ["ramSpot", 2]]) if (!R.order(s, id, n)) return false;
   });
   const b = R.found(1);
   R.sign(b, b.desk[0].id);
   check("or buying it all", () => {
-    for (const [id, n] of [["gpuBuy", 1], ["buyout", 1], ["grid", 1], ["cpuBuy", 1], ["ramSpot", 2]]) if (!R.order(b, id, n)) return false;
+    for (const [id, n] of [["gpuBuy", 1], ["colo", 1], ["cpuBuy", 1], ["ramSpot", 2]]) if (!R.order(b, id, n)) return false;
   });
   check("by borrowing the rest", b.debt > 0 && b.cash === 0, [b.debt, b.cash]);
   const f = rich(0);
@@ -233,7 +227,7 @@ section("running out", () => {
 });
 
 section("the first contract", () => {
-  // Whatever mix a new founder picks, in whatever order, and however long they dither, they can pay for all five parts.
+  // Whatever mix a new founder picks, in whatever order, and however long they dither, they can pay for all four parts.
   const ways = R.PART_IDS.map((p) => Object.keys(C.OPTIONS).filter((id) => C.OPTIONS[id].part === p && !C.OPTIONS[id].needs));
   const mixes = ways.reduce((all, w) => all.flatMap((m) => w.map((id) => [...m, id])), [[]]);
   for (const wait of [0, 0.3]) for (const back of [false, true]) {
@@ -254,7 +248,7 @@ section("reputation", () => {
     near(`${what}: good helps as much as bad hurts`, good - fair, fair - bad);
   }
   check("chips cost less with a good one", R.costOf(at(90), "gpuBuy") < R.costOf(at(10), "gpuBuy"));
-  eq("but power costs the same", R.costOf(at(90), "grid"), R.costOf(at(10), "grid"));
+  eq("but data centers cost the same", R.costOf(at(90), "colo"), R.costOf(at(10), "colo"));
   const kept = rich(20);
   contract(kept, { mw: 5, due: 2 });
   R.step(kept, 0.05);
@@ -278,7 +272,7 @@ section("things that happen", () => {
     const e = C.EVENTS[id];
     e.choices.forEach((_, i) => {
       const s = rich(20, 500);
-      s.own.grid = 5;
+      s.own.colo = 5;
       s.staff.engineers = 2;
       contract(s, { mw: 10, months: 30 });
       R.step(s, 0.05);
@@ -296,17 +290,27 @@ section("things that happen", () => {
   s.event = { id: "heat", pay: 1 };
   pass(s, 5);
   eq("left alone, it waits", s.event.id, "heat");
-  const power = R.have(s, "power");
+  const later = rich(5);
+  later.best = 5;
+  later.event = { id: "heat", pay: 1 };
+  later.nextEvent = 1;
+  pass(later, 0.9);
+  eq("right up to the next one", later.event.id, "heat");
+  pass(later, 0.2);
+  check("then the quiet answer is given", later.cuts?.part === "space" && later.event?.id !== "heat", [later.cuts, later.event]);
+  const space = R.have(s, "space");
   R.answer(s, 1);
-  near("turning a fifth of the power off", R.have(s, "power"), power * 0.8);
+  near("a fifth of the data centers going dark", R.have(s, "space"), space * 0.8);
   pass(s, 1.1);
-  eq("lasts a month, and no more", R.have(s, "power"), power);
+  eq("lasts a month, and no more", R.have(s, "space"), space);
 });
 
 section("a market that grows", () => {
-  check("a GPU rents for about $1.50 an hour at first", Math.abs(R.hourly(0) - 1.5) < 0.1, R.hourly(0));
+  check("a GPU rents for about $2.35 an hour at first", Math.abs(R.hourly(0) - 2.35) < 0.05, R.hourly(0));
   const rent = [0, 12, 24, 36, 48, 60, 72].map(R.hourly);
-  check("and more every year", rent.every((x, i) => !i || x > rent[i - 1]), rent);
+  check("and for more every year", rent.every((x, i) => !i || x > rent[i - 1]), rent);
+  check("about $3 late in 2026", Math.abs(R.hourly(46) - 2.95) < 0.1, R.hourly(46));
+  check("GPUs cost more when they earn more, but not by as much", R.dear(72) > 1.2 && R.dear(72) < rent[6] / rent[0], R.dear(72));
   eq("nobody comes to a beginner", R.pull(6), 0);
   check("then more and more do", R.pull(24) > 0 && R.pull(48) > R.pull(24));
   const at = (t) => { const s = rich(20, 1e4); s.t = t; return Array.from({ length: 60 }, () => R.caller(s)); };
@@ -315,20 +319,48 @@ section("a market that grows", () => {
   check("different people, later on", [...early].every((n) => !late.has(n)));
   const mean = (t) => at(t).reduce((n, o) => n + o.price / R.rate(t), 0) / 60;
   check("who pay more for what they get", mean(70) > mean(2) * 1.04, [mean(2), mean(70)]);
-  eq("nobody’s in a hurry early on", at(20).some((o) => o.first), false);
-  const s = rich(20, 1e4);
-  const o = { id: 77, name: "Hasty", job: "chat", mw: 5, price: 1, months: 24, due: 10, deposit: 0, first: { more: 0.2, due: 4 } };
-  s.desk = [o, { ...o, id: 78, first: undefined }];
-  eq("only if they’ve asked", R.sign(s, 78, true), false);
-  R.sign(s, 77, true);
-  const c = s.books[s.books.length - 1];
-  near("first in line pays more", c.price, 1.2);
-  near("for sooner", c.due, s.t + 4);
-  c.mw = 500;
-  pass(s, 4.2);
-  near("and is late at the usual price", c.price, 1);
-  const quick = rich(0, 1e4);
-  near("the soonest is the slowest part’s quickest way", R.soonest(quick, { ...o, mw: 1 }), 1);
+  eq("nobody’s in a hurry early on", at(20).some((o) => o.due <= 6), false);
+  const some = at(70);
+  const pay = (list) => list.reduce((n, o) => n + R.going(late0, o), 0) / list.length;
+  const late0 = rich(20, 1e4);
+  late0.t = 70;
+  check("later some are, and pay for it", pay(some.filter((o) => o.due <= 6)) > 1.08 * pay(some.filter((o) => o.due > 6)));
+  const quick = { ...some[0], deposit: 0 };
+  near("money up front counts as part of what they pay", R.going(late0, { ...quick, deposit: 6, price: quick.price * (1 - 6 / quick.months) }), R.going(late0, quick));
+  const c = contract(s0(), { price: 9, months: 1, due: 0 });
+  function s0() { const s = rich(20, 1e4); s.t = 30; s.rep = 100; return s; }
+  check("a contract is signed at its own price", c.price === 9);
+  const renew = (price, seeds = 12) => { // the price after one renewal, for those who stayed
+    const out = [];
+    for (let i = 0; i < seeds; i++) {
+      const s = rich(20, 1e4, 100 + i);
+      s.t = 30;
+      const k = contract(s, { price, months: 1, due: 3 });
+      for (let j = 0; j < 400 && k.price === price && s.books.includes(k); j++) R.step(s, 0.05);
+      if (s.books.includes(k)) out.push(k.price);
+    }
+    return out;
+  };
+  const [cheap, dear] = [renew(0.5), renew(9)];
+  check("an old bargain is renewed at the going rate", cheap.length > 3 && cheap.every((p) => p > 1), cheap);
+  check("and even a high price goes up", dear.length > 3 && dear.every((p) => p > 9 && p < 9.5), dear);
+});
+
+section("a game from before", () => {
+  const s = R.found(3);
+  delete s.rules;
+  s.own = { grid: 6, gas: 3, solar: 0, reactor: 0, colo: 2, buyout: 1, campus: 6, gpuLease: 0, gpuBuy: 9, gpuOwn: 0, cpuLease: 0, cpuBuy: 9, ramSpot: 9, ramDeal: 0 };
+  Object.assign(s, { cash: 10, debt: 100, books: [{ id: 9, name: "X", job: "agents", mw: 8, price: 1, months: 30, left: 20, due: 2, served: 1, usual: 1 }], todo: [{ id: 8, what: "haggle", on: 1, left: 1, total: 1 }], orders: [{ id: 7, opt: "solar", n: 1, left: 3, total: 9 }, { id: 6, opt: "buyout", n: 1, left: 1, total: 2 }], past: [[10, 100, 1, 8]] });
+  s.up.haggler = true;
+  R.wake(s);
+  eq("keeps its data centers, on the power it had", [s.own.colo, s.own.gas, s.own.campus, R.have(s, "space")], [2, 3, 4, 9]);
+  eq("has nothing on order or planned that’s gone", [s.orders.map((o) => o.opt), s.todo.length, s.up.haggler], [["campus"], 0, undefined]);
+  near("owes as much, against what it earns", s.debt / s.books[0].price, 100);
+  const debt = s.debt;
+  R.wake(s);
+  eq("and is only moved once", s.debt, debt);
+  pass(s, 6);
+  check("then carries on", [s.cash, s.debt, s.now.profit].every(Number.isFinite) && !s.rescues);
 });
 
 section("a gentle start", () => {
@@ -338,7 +370,6 @@ section("a gentle start", () => {
   eq("nobody lends yet, so there’s no debt", R.room(s), s.cash);
   R.sign(s, s.desk[0].id);
   R.order(s, "colo", 1);
-  R.order(s, "grid", 1);
   const cash = s.cash;
   pass(s, 4);
   near("a half-built site costs nothing to run", s.cash, cash);
@@ -347,19 +378,19 @@ section("a gentle start", () => {
   pass(s, 2);
   eq("running out costs no shares", [s.stake, s.rescues, s.debt, s.cash >= 0], [0.8, 0, 0, true]);
   for (const id in R.LESSONS) s.used[id] = R.LESSONS[id];
-  s.used.haggle--;
+  s.used.hurry--;
   pass(s, 3);
-  eq("it lasts until everything’s been tried a few times", [s.soft, R.lessons(s)], [1, ["haggle"]]);
-  s.used.haggle++;
+  eq("it lasts until everything’s been tried a few times", [s.soft, R.lessons(s)], [1, ["hurry"]]);
+  s.used.hurry++;
   pass(s, 3);
   check("then fades", s.soft < 1 && s.soft > 0.8, s.soft);
   eq("lenders wait a little longer", R.credit(s), 0);
   pass(s, 9);
   check("then come", R.credit(s) > 0);
   pass(s, 13);
-  eq("and in two years it’s the usual game", [s.soft, R.costOf(s, "gpuBuy") / R.deal(s), R.credit(s)], [0, 13, 1]);
+  eq("and in two years it’s the usual game", [s.soft, Math.round(R.costOf(s, "gpuBuy") / R.deal(s) / R.dear(s.t) * 1e6) / 1e6, R.credit(s)], [0, 20, 1]);
   const big = R.found(4, true);
-  Object.assign(big.own, { grid: 200, colo: 200, gpuBuy: 200, cpuBuy: 300, ramSpot: 300 });
+  Object.assign(big.own, { colo: 200, gpuBuy: 200, cpuBuy: 300, ramSpot: 300 });
   big.books.push({ id: 5, name: "X", job: "chat", mw: 100, price: 1, months: 20, left: 20, due: 9, served: 0 });
   pass(big, 1);
   check("someone who’s outgrown it moves on too", big.soft < 1);
@@ -367,7 +398,7 @@ section("a gentle start", () => {
 
 section("what an offer would take", () => {
   const s = rich(0);
-  Object.assign(s, { cash: 30, books: [], desk: [] });
+  Object.assign(s, { cash: 45, books: [], desk: [] });
   const o = { id: 1, job: "chat", mw: 1, price: 1, deposit: 0, months: 30, due: 9 };
   eq("enough to buy it all", R.afford(s, o).can, "yes");
   near("which is what the parts cost", R.afford(s, o).buy, R.building(s, o).buy);
@@ -380,13 +411,12 @@ section("people who do it for you", () => {
   const s = rich(300, 1e5);
   s.best = 2000;
   s.desk = [];
-  for (const id of ["aide", "haggler", "coo", "cro", "staff", "president"]) s.up[id] = true;
+  for (const id of ["aide", "coo", "cro", "staff", "president"]) s.up[id] = true;
   R.wake(s);
   const all = s.made;
   pass(s, 24);
   check("offers come, get signed and get built", s.made > all && s.books.length > 5 && s.books.some((c) => c.served > 0.99), s.books.length);
   check("teams are hired and upgrades bought", s.staff.sales > 0 && s.up.demo);
-  check("every offer’s been haggled over", s.desk.every((o) => o.firm));
   eq("the routine is covered", [R.covered(s), s.goals.hands !== undefined], [true, true]);
   s.event = { id: "memory", n: 1, pay: 1 };
   pass(s, 0.05);
@@ -408,7 +438,7 @@ section("chiefs", () => {
   s.debt = 50;
   const c = contract(s, { mw: 10, due: 6 });
   R.step(s, 0.05);
-  eq("operations orders everything", R.PART_IDS.map((p) => R.short(s, p)), [0, 0, 0, 0, 0]);
+  eq("operations orders everything", R.PART_IDS.map((p) => R.short(s, p)), [0, 0, 0, 0]);
   eq("finance pays the debt", s.debt, 0);
   pass(s, 5.9);
   eq("in time", c.served, 1);

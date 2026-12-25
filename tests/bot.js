@@ -5,7 +5,7 @@
 "use strict";
 const R = require("../company.js");
 const C = require("../catalog.js");
-const LEASE = { gpu: "gpuLease", space: "colo", power: "grid", cpu: "cpuLease", ram: "ramSpot" };
+const LEASE = { gpu: "gpuLease", space: "colo", cpu: "cpuLease", ram: "ramSpot" };
 const JOBS = Object.keys(C.JOBS);
 
 function run(style, seed, months, watch = () => {}) {
@@ -18,7 +18,6 @@ function run(style, seed, months, watch = () => {}) {
     const left = R.lessons(s);
     if (left.length && s.goals.live !== undefined && s.todo.length < 2) {
       if (left.includes("hurry") && s.orders[0]) R.plan(s, "hurry", s.orders[0].id);
-      if (left.includes("haggle") && s.desk[0]) R.plan(s, "haggle", s.desk[0].id);
       if (left.includes("raise")) R.plan(s, "raise", 0.05);
     }
     for (const d of s.deals.slice()) R.decline(s, d.id);
