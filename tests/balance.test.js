@@ -8,10 +8,14 @@ const mid = (list) => list.slice().sort((a, b) => a - b)[list.length >> 1];
 section("a steady founder", () => {
   const all = [1, 2, 3, 4, 5].map((seed) => {
     let sum = true;
+    let ten = 0;
     const s = run("steady", seed * 101, 130, (x) => {
+      if (!ten && R.worth(x) >= 1e4) ten = x.t;
       if (![x.cash, x.debt, x.rep, x.stake, x.now.profit].every(Number.isFinite) || x.cash < -1e-6 || x.debt < 0 || Object.values(x.own).some((n) => n < 0)) sum = false;
     });
     check(`game ${seed}: the numbers stay sound`, sum);
+    check(`game ${seed}: ten billion comes within three years`, ten < 36, ten);
+    check(`game ${seed}: and a trillion takes four and a half more, or longer`, s.goals.trillion - ten > 54, [ten, s.goals.trillion]);
     return s;
   });
   check("nobody is fired", all.every((s) => !s.over));
@@ -43,8 +47,9 @@ section("someone new", () => {
   check("and the usual game doesn’t knock them over", all.every((x) => !x.s.rescues && x.s.goals.trillion), all.map((x) => [x.s.rescues, x.s.goals.trillion]));
 });
 section("the market", () => {
-  const grows = [0, 24, 48, 72, 96].map((t) => R.demand(t + 12) / R.demand(t));
-  check("demand grows faster each year", grows.every((g, i) => !i || g > grows[i - 1]), grows);
+  const grows = [0, 12, 36, 48, 60, 72, 84, 96].map((t) => R.demand(t + 12) / R.demand(t));
+  check("offers get bigger every year", grows.every((g) => g > 1.2), grows);
+  check("slower after the first rush, then faster each year", grows[2] < grows[1] && grows.slice(2).every((g, i, a) => !i || g > a[i - 1]), grows);
   const rises = [0, 12, 24, 36, 48, 60, 72, 84, 96].map((t) => R.rate(t + 12) - R.rate(t));
   check("and so do prices", rises.every((g, i) => g > 0 && (!i || g > rises[i - 1])), rises);
 });

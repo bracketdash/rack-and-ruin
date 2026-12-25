@@ -35,8 +35,11 @@
   const rate = (t) => { const y = Math.min(12, year(t)); return 1.2 * (1 + 0.01 * y ** 2.45) * 1.05 ** (year(t) - y); };
   /** What GPUs cost against 2023. Chipmakers charge more when their customers do. */
   const dear = (t) => Math.sqrt(rate(t) / rate(0));
-  /** How big a typical offer is, in MW. It keeps doubling, and until year 12 each doubling comes sooner. */
-  const demand = (t) => { const y = Math.min(12, year(t)); return 1.4 * 2 ** (0.42 * y + 0.05 * y ** 2 + (year(t) - y) * 1.2); };
+  /**
+   * How big a typical offer is, in MW. It doubles in under two years during the first rush, then only every three or
+   * so, picking up speed again: that's what makes the way from ten billion to a trillion the longest part.
+   */
+  const demand = (t) => { const y = Math.min(12, year(t)); const rush = Math.min(2.5, y); const after = y - rush; return 1.4 * 2 ** (0.42 * rush + 0.05 * rush ** 2 + 0.3 * after + 0.03 * after ** 2 + (year(t) - y) * 0.9); };
   /** The same rate the way people quote it: what one GPU rents for, each hour. A megawatt runs about 700. */
   const hourly = (t) => (rate(t) * 1e6) / (700 * 730);
   const era = (t) => ERAS.reduce((n, e, i) => (t >= e.at ? i : n), 0);
@@ -375,7 +378,7 @@
   }
   /** Someone enormous. */
   function bigOffer(s, job) {
-    const mw = nice(Math.max(5 * demand(s.t), 0.45 * needed(s, "space")) * (0.8 + random(s) * 0.5));
+    const mw = nice(Math.max(5 * demand(s.t), 0.1 * needed(s, "space")) * (0.8 + random(s) * 0.5));
     return { id: s.next++, name: GIANTS[Math.floor(random(s) * GIANTS.length)], job, mw, price: rate(s.t) * JOBS[job].price * (1.08 + random(s) * 0.16) * favor(s) * priceUp(s), months: 48, due: 11 + Math.floor(random(s) * 4), deposit: 1 + Math.floor(random(s) * 3), big: true };
   }
   /** A new offer on the desk. Offers wait as long as you like, but when there's no room the oldest makes way. */

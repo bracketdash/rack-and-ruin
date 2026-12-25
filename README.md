@@ -23,7 +23,7 @@ The game is saved as you go.
 
 Rack and Ruin is one of my own games: a business game where the engine you build is mostly made of debt. There's nothing to tap over and over. What you're short of is time, money and equipment, and the game is in choosing what to spend them on.
 
-For years you owe more than you have, and it tends to get worse while you're doing well, because every contract has to be built before it pays. The chart shows it as depth under water. Two things turn it around, and neither is luck. The going rate rises a little faster every year, so old contracts are renewed at better prices on equipment that's already paid for. And offers keep getting bigger, with each doubling coming sooner than the last.
+For years you owe more than you have, and it tends to get worse while you're doing well, because every contract has to be built before it pays. The chart shows it as depth under water. Two things turn it around, and neither is luck. The going rate rises a little faster every year, so old contracts are renewed at better prices on equipment that's already paid for. And offers keep getting bigger: quickly in the first rush, then slowly, then faster again. So the first ten billion comes in two or three years, and the rest of the way to a trillion takes about five more.
 
 - `catalog.js` has everything there is to buy, sign, hire and be asked about, with its numbers. Change one there and the page and tests follow.
 - `company.js` has the rules. A company is one plain object, and `step()` lets a little time pass: who gets served, what's paid, what arrives, and who has had enough.
@@ -51,9 +51,9 @@ The rest is bent: waits are shorter than real ones (a grid connection can take t
 
 It was balanced with simple computer players, thousands of months at a time, some of them using the page's own buttons:
 
-- Someone new who signs only what they can afford owes nothing for about a year and a half, makes money every month until then, is never rescued, and reaches a trillion after about six years.
+- Someone new who signs only what they can afford owes nothing for about a year and a half, makes money every month until then, is never rescued, and reaches a trillion after about eight years.
 - Someone new who signs and buys on impulse gets there too.
-- One who starts with the usual game goes about $70 billion under, reaches a trillion after about six years, and is out of debt soon after. That's about a quarter of an hour at normal speed, plus thinking time.
+- One who starts with the usual game goes about $25 billion under, is out of debt after about seven years, and reaches a trillion a year after that. That's about a quarter of an hour at normal speed, plus thinking time.
 - One who only ever leases is rescued again and again, and loses the company.
 
 They can't say whether it's fun, only that it works.

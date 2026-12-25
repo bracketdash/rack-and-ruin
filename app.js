@@ -768,14 +768,15 @@
     const box = el.getBoundingClientRect();
     const t = target?.getBoundingClientRect();
     const W = document.documentElement.clientWidth;
+    const zoom = box.width / (el.offsetWidth || box.width) || 1; // the page is drawn bigger on big screens, and so are these positions
     const inBar = !!target?.closest(".top, .tabs");
     const top = inBar ? edge : Math.max(edge, $("game").querySelector(".top").getBoundingClientRect().bottom + 4);
     const bottom = innerHeight - edge - (getComputedStyle($("tabs")).position === "fixed" ? $("tabs").offsetHeight : 0);
     const keep = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
     if (!t || !t.width || t.bottom < top + 10 || t.top > bottom - 10 + (inBar ? 80 : 0)) {
       el.dataset.side = "";
-      el.style.left = `${keep(t?.width ? t.left : edge, edge, W - box.width - edge)}px`;
-      el.style.top = `${t && t.bottom < top + 10 ? top : bottom - box.height}px`;
+      el.style.left = `${keep(t?.width ? t.left : edge, edge, W - box.width - edge) / zoom}px`;
+      el.style.top = `${(t && t.bottom < top + 10 ? top : bottom - box.height) / zoom}px`;
       return false;
     }
     const midX = t.left + t.width / 2;
@@ -788,9 +789,9 @@
     const x = side === "right" ? t.right + gap : side === "left" ? t.left - gap - box.width : keep(midX - box.width / 2, edge, W - box.width - edge);
     const y = side === "right" || side === "left" ? keep(midY - box.height / 2, top, bottom - box.height) : side === "below" ? t.bottom + gap : side === "above" ? t.top - gap - box.height : bottom - box.height;
     el.dataset.side = side;
-    el.style.left = `${x}px`;
-    el.style.top = `${y}px`;
-    el.style.setProperty("--at", `${side === "right" || side === "left" ? keep(midY - y, 14, box.height - 14) : keep(midX - x, 14, box.width - 14)}px`);
+    el.style.left = `${x / zoom}px`;
+    el.style.top = `${y / zoom}px`;
+    el.style.setProperty("--at", `${(side === "right" || side === "left" ? keep(midY - y, 14, box.height - 14) : keep(midX - x, 14, box.width - 14)) / zoom}px`);
     return true;
   }
   for (const x of ["scroll", "resize"]) addEventListener(x, () => { if (tip && S()) renderTip(); if (!$("nudge").hidden) place($("nudge"), $("speed")); }, { passive: true });
