@@ -1,9 +1,9 @@
 /* Rack and Ruin: the founder's desk. Buttons, choices and panels come from Playset's stylesheet. */
 
 [hidden] { display: none !important; }
-:root { --water: #2d7f93; --water-deep: #1c5a74; --good: var(--ps-success); --poor: var(--ps-danger); }
-:root[data-ps-theme="dark"] { --water: #3f9bb0; --water-deep: #2f7d97; }
-@media (prefers-color-scheme: dark) { :root[data-ps-theme="auto"] { --water: #3f9bb0; --water-deep: #2f7d97; } }
+:root { --water: #0f82a3; --water-deep: #1c5a74; --owe: #b8622a; --run: #7d8894; --good: var(--ps-success); --poor: var(--ps-danger); }
+:root[data-ps-theme="dark"] { --water: #2a9dbf; --owe: #d9814a; --run: #7f8b98; --water-deep: #2f7d97; }
+@media (prefers-color-scheme: dark) { :root[data-ps-theme="auto"] { --water: #2a9dbf; --owe: #d9814a; --run: #7f8b98; --water-deep: #2f7d97; } }
 .is-good { color: var(--good) !important; }
 .is-poor { color: var(--poor) !important; }
 h2:focus, .advice:focus { outline: none; }
@@ -41,6 +41,7 @@ h2:focus, .advice:focus { outline: none; }
 .do { display: grid; gap: 0; height: auto; justify-items: center; line-height: 1.3; margin-top: var(--ps-space-2); padding: 8px 12px; }
 .do b { font-size: var(--ps-text-md); font-weight: 600; }
 .do span { font-size: var(--ps-text-sm); font-weight: 400; }
+.do, .do span { white-space: normal; }
 #job-what { margin: 6px 0 0; text-align: left; }
 #job > button, #slice > button { flex: 1; }
 #job, #slice { display: flex; }
@@ -139,9 +140,6 @@ h2:focus, .advice:focus { outline: none; }
 .boat.is-dry { background: var(--ps-success); }
 .sea figcaption { background: var(--ps-surface); border-radius: 99px; color: var(--ps-ink); font-size: var(--ps-text-sm); font-weight: 600; left: 8px; padding: 1px 9px; position: absolute; top: 8px; }
 .sea figcaption.is-low { bottom: 8px; top: auto; }
-.bills { font-size: var(--ps-text-sm); margin: 0 0 var(--ps-space-3); }
-.bills > div { display: flex; justify-content: space-between; padding: 2px 0; }
-.bills dd { color: var(--ps-ink); font-variant-numeric: tabular-nums; margin: 0; }
 #terms { text-align: left; }
 
 .shop { display: grid; gap: 6px; margin-bottom: 6px; }
@@ -203,7 +201,7 @@ h2:focus, .advice:focus { outline: none; }
 
 /* The game opens up as it goes: first one contract, then building, then the rest. */
 .game[data-stage="0"] :is(.pitching, #speed, .tabs), .game:is([data-stage="0"], [data-stage="1"]) .time, .game[data-stage="1"] .pitching { display: none; }
-.game:is([data-stage="1"], [data-stage="2"]) .tabs > :nth-child(n + 3), .game[data-stage="3"] .tabs > :nth-child(5), .game[data-met="false"] .tabs > :nth-child(4) { display: none; }
+.game[data-stage="1"] .tabs > :nth-child(n + 3), .game[data-stage="2"] .tabs > :nth-child(n + 4), .game[data-stage="3"] .tabs > :nth-child(5), .game[data-met="false"] .tabs > :nth-child(4) { display: none; }
 
 /* One panel at a time, the same five everywhere. */
 .game[data-tab="sell"] .panel:not([data-tab="sell"]), .game[data-tab="build"] .panel:not([data-tab="build"]), .game[data-tab="money"] .panel:not([data-tab="money"]), .game[data-tab="shares"] .panel:not([data-tab="shares"]), .game[data-tab="grow"] .panel:not([data-tab="grow"]) { display: none; }
@@ -235,6 +233,8 @@ h2:focus, .advice:focus { outline: none; }
   .panel[data-tab="sell"] .halves { display: flex; flex-direction: column; }
   .panel[data-tab="sell"] .halves > div:first-child { display: contents; }
   .panel[data-tab="sell"] .halves > div + div { order: 1; }
+  .game[data-pub="true"] .panel[data-tab="shares"] .halves { display: flex; flex-direction: column; }
+  .game[data-pub="true"] .panel[data-tab="shares"] .halves > div:first-child { order: 1; }
   .panel[data-tab="sell"] :is(#market, #rep) { order: 2; }
   .halves > div + div > .sub:first-child, .halves > div + div > .name:first-child { margin-top: var(--ps-space-4); }
   .when { display: grid; gap: 0 14px; grid-template-columns: auto 1fr; }
@@ -287,3 +287,89 @@ h2:focus, .advice:focus { outline: none; }
 #market svg { display: block; height: 40px; margin: 4px 0; width: 100%; }
 #market-line { fill: none; stroke: var(--ps-success); stroke-linejoin: round; stroke-width: 2.5; vector-effect: non-scaling-stroke; }
 #market-now { font-variant-numeric: tabular-nums; font-weight: 600; }
+
+/* ---------- the company at a glance ----------
+   Blue is money or parts coming to you, orange is what you owe, gray is what it costs to run. Stripes haven't happened yet. */
+.chart { border-top: 1px solid var(--ps-line); padding: 10px 0 12px; }
+.halves > div:first-child > .chart:first-child { border-top: 0; padding-top: 0; }
+.cap { align-items: baseline; color: var(--ps-muted); display: flex; font-size: var(--ps-text-sm); gap: 10px; justify-content: space-between; margin: 0 0 7px; }
+.cap b { color: var(--ps-ink); font-size: var(--ps-text-md); font-weight: 600; }
+.cap span { font-variant-numeric: tabular-nums; }
+.cap .is-good, .cap .is-poor { font-weight: 600; }
+.k-in { background: var(--water); }
+.k-run { background: var(--run); }
+.k-owe { background: var(--owe); }
+.k-late { background: var(--ps-danger); }
+.k-soon { background: repeating-linear-gradient(115deg, var(--water) 0 3px, transparent 3px 6px); box-shadow: inset 0 0 0 1px var(--water); }
+.k-room { background: repeating-linear-gradient(115deg, var(--owe) 0 1px, transparent 1px 5px); box-shadow: inset 0 0 0 1px var(--owe); }
+.hbar { display: flex; gap: 2px; height: 12px; position: relative; }
+.hbar > i { border-radius: 0 3px 3px 0; flex: 0 1 auto; height: 100%; min-width: 0; }
+.hbar + .hbar { margin-top: 4px; }
+.keys { display: flex; flex-wrap: wrap; font-size: var(--ps-text-sm); gap: 2px 14px; list-style: none; margin: 8px 0 0; padding: 0; }
+.keys li { align-items: center; color: var(--ps-muted); display: inline-flex; gap: 5px; }
+.keys b { color: var(--ps-ink); font-variant-numeric: tabular-nums; font-weight: 600; }
+.keys i { border-radius: 2px; flex: none; height: 10px; width: 10px; }
+
+.row { display: grid; font-size: var(--ps-text-sm); gap: 2px 8px; grid-template-columns: auto 1fr auto; padding: 3px 0; }
+.row .n { color: var(--ps-text); }
+.row .say { color: var(--ps-muted); text-align: right; }
+.row b { color: var(--ps-ink); font-variant-numeric: tabular-nums; font-weight: 600; min-width: 4.2em; text-align: right; }
+.row .hbar { grid-column: 1 / -1; height: 10px; }
+.owes .row + .row .hbar::after { background: var(--ps-surface); border-left: 2px solid var(--owe); bottom: -2px; content: ""; left: var(--debt); position: absolute; top: -2px; width: 1px; }
+#terms { margin: 6px 0; text-align: left; }
+
+/* Time runs left to right, with a line for today. The names and the words at the end sit outside it. */
+.gantt { --name: 108px; --end: 92px; font-size: var(--ps-text-sm); padding-top: 16px; position: relative; }
+.gantt h3 { background: var(--ps-surface); color: var(--ps-muted); font-size: var(--ps-text-xs); font-weight: 600; margin: 6px 0 2px; position: relative; width: max-content; z-index: 1; }
+.now { border-left: 2px solid var(--ps-ink); bottom: 0; left: calc(var(--name) + (100% - var(--name) - var(--end)) * var(--now)); position: absolute; top: 14px; }
+.now b { color: var(--ps-ink); font-size: 11px; font-style: normal; font-weight: 600; left: -1px; position: absolute; top: -16px; transform: translateX(-50%); }
+.ticks { bottom: 0; left: var(--name); position: absolute; right: var(--end); top: 14px; }
+.ticks i { border-left: 1px solid var(--ps-line); bottom: 0; position: absolute; top: 0; }
+.ticks b { color: var(--ps-muted); font-size: 11px; font-style: normal; font-weight: 400; left: 0; position: absolute; top: -16px; transform: translateX(-50%); white-space: nowrap; }
+.g { align-items: center; display: grid; grid-template-columns: var(--name) minmax(0, 1fr) var(--end); height: 23px; }
+.g .n { color: var(--ps-text); overflow: hidden; padding-right: 8px; text-overflow: ellipsis; white-space: nowrap; }
+.g b { color: var(--ps-muted); font-weight: 400; overflow: hidden; padding-left: 8px; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.g.is-late b { color: var(--ps-danger); font-weight: 600; }
+.lane { height: 11px; position: relative; }
+.lane i { border-radius: 2px; height: 100%; position: absolute; }
+.lane em { background: var(--ps-ink); border: 1px solid var(--ps-surface); bottom: -4px; margin-left: -2px; position: absolute; top: -4px; width: 5px; }
+.lane em::after { background: var(--ps-ink); clip-path: polygon(0 0, 100% 50%, 0 100%); content: ""; height: 8px; left: 3px; position: absolute; top: 0; width: 8px; }
+
+.deal { align-items: center; display: grid; font-size: var(--ps-text-sm); gap: 2px 8px; grid-template-columns: auto minmax(0, 1fr) auto; margin: 5px 0 3px; }
+.deal > span { color: var(--ps-muted); }
+.deal > b { color: var(--ps-ink); font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
+.deal .hbar { height: 8px; margin: 0; }
+#own { margin-bottom: var(--ps-space-4); }
+#own em { background: var(--ps-ink); bottom: -3px; left: 25%; position: absolute; top: -3px; width: 2px; }
+.spark { display: block; height: 50px; margin: 4px 0 8px; width: 100%; }
+#stock-line { fill: none; stroke: var(--water); stroke-linejoin: round; stroke-width: 2; vector-effect: non-scaling-stroke; }
+
+@media (min-width: 1160px) {
+  .ps-app > .game { width: 1240px; }
+  /* The controls, with what's coming under them, and the money beside both. */
+  .game:not([data-stage="0"]) .panels { align-items: start; column-gap: 40px; display: grid; grid-template-columns: minmax(0, 1fr) 440px; grid-template-rows: auto 1fr; row-gap: var(--ps-space-4); }
+  .game .panels > .panel { grid-column: 1; grid-row: 1; min-width: 0; }
+  .game:not([data-stage="0"]) .panels > .panel[data-tab="money"], .panel[data-tab="money"] > .halves { display: contents; }
+  .health { border-left: 1px solid var(--ps-line); grid-column: 2; grid-row: 1 / 3; margin-left: -20px; padding-left: 20px; }
+  .coming { grid-column: 1; grid-row: 2; min-width: 0; }
+  /* Before there's money to talk about, what's coming has the side to itself. */
+  .game:is([data-stage="1"], [data-stage="2"]) .health { display: none; }
+  .game:is([data-stage="1"], [data-stage="2"]) .coming { grid-column: 2; grid-row: 1 / 3; }
+  .gantt { --name: 150px; }
+  .game:is([data-stage="1"], [data-stage="2"]) .gantt { --name: 132px; }
+  .game:is([data-stage="1"], [data-stage="2"]) .coming > .chart { border-top: 0; padding-top: 0; }
+  .game .tabs > :nth-child(3) { display: none; }
+  .panels .sea { height: 104px; }
+  .panels .halves { gap: 24px; }
+  .part { column-gap: 18px; grid-template-columns: 220px minmax(0, 1fr); }
+  .part .ways { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+  .game .chart:last-child { padding-bottom: 0; }
+}
+
+@media (min-width: 920px) and (max-width: 1159px) {
+  .coming > .chart:first-child { border-top: 0; padding-top: 0; }
+}
+#stock-price { color: var(--ps-ink); }
+#stock-price.is-good { color: var(--ps-success); }
+#stock-price.is-poor { color: var(--ps-danger); }
+#stock { margin-top: 0; }

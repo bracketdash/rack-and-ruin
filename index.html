@@ -8,7 +8,7 @@
     <link rel="icon" href="https://bracketdash.github.io/hatchlings/images/egg.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/playset@^1.3/playset.css" />
     <link rel="stylesheet" href="https://bracketdash.github.io/hatchlings/plugs.css" />
-    <link rel="stylesheet" href="styles.css?v=6827678f" />
+    <link rel="stylesheet" href="styles.css?v=6254fb39" />
     <script>try { document.documentElement.dataset.psTheme = localStorage.getItem("ps-theme") || "auto"; } catch (e) { document.documentElement.dataset.psTheme = "auto"; }</script>
     <meta name="theme-color" content="#28343f" />
   </head>
@@ -39,8 +39,11 @@
               <li><b>Need</b> orders just enough. <b>Ahead</b> orders extra of your own. Data centers wait for power, so start them before you need them.</li>
               <li><b>Hurry</b> gets an order here a lot sooner, for two weeks of your time.</li>
             </ul>
-            <h3>Money</h3>
+            <h3>Company</h3>
             <ul>
+              <li>Blue is what’s coming to you, orange is what you owe, and stripes haven’t happened yet. On a wide screen this is always beside you.</li>
+              <li><b>Each month</b> shows what comes in over what goes out. <b>Debt</b> is measured against your sales, your contracts and what you’re worth: the orange line is how much you owe.</li>
+              <li><b>What’s coming</b> is a timeline. A flag is the day something’s due, and red means it won’t be ready.</li>
               <li>Once you’re growing, owing money is normal. Everything has to be built before it pays.</li>
               <li><b>To spend</b> is your cash and what lenders will still give you. They go by your contracts and equipment, so signing more lets you borrow more.</li>
               <li><b>Company value</b> is the score, along with what your own share of it is worth.</li>
@@ -48,14 +51,14 @@
             <h3>Shares</h3>
             <ul>
               <li>Pitch investors for cash in return for a slice of the company. If your money runs out they save you, but take a quarter of your shares. Under 20%, you’re out.</li>
-              <li>At $10 billion you can go public: a lot of cash at once, and then a stock price to look after.</li>
+              <li>At $10 billion you can go public: a lot of cash at once, and then a stock price to look after. No more pitching: you raise money by issuing new shares, up to twice a year, which lowers the price. Once a year you can buy some back, which lifts it.</li>
             </ul>
             <h3>Grow</h3>
             <ul>
-              <li>Hire people to take jobs off your hands: pitching, ordering, signing and more. In time the company mostly runs itself, and you can switch any of them off.</li>
+              <li>Hire people to take jobs off your hands: pitching, ordering, signing and more. They cost a lot, and only join once you’re big enough. In time the company mostly runs itself, and you can switch any of them off.</li>
               <li>Teams and upgrades help every contract from then on. Everything you’ve bought is listed with what it does.</li>
             </ul>
-            <p>A month takes 10 seconds. Time also stops when you pause, open this window or leave the page. The game saves itself. Keys: 1 to 5 change panels, P pitches, Space pauses.</p>
+            <p>A month takes 10 seconds. Time also stops when you pause, open this window or leave the page. The game saves itself. Keys: numbers change panels, P pitches, Space pauses.</p>
           </ps-help>
           <button type="button" class="ps-header-btn" id="gear" aria-label="Settings" aria-haspopup="dialog" data-ps-tip="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="3" /><circle cx="8" cy="17" r="3" /></svg></button>
           <ps-theme-toggle></ps-theme-toggle>
@@ -108,8 +111,6 @@
               <div>
             <h3 class="sub" id="desk-h">Offers</h3>
             <div class="desk" id="desk"></div>
-            <h3 class="sub" id="todo-h">To deliver</h3>
-            <div class="books" id="todo"></div>
             <details class="ps-details" id="running"><summary id="running-n"></summary><div class="books" id="books" tabindex="0" role="group" aria-label="Contracts running smoothly"></div></details>
               </div>
             </div>
@@ -122,20 +123,36 @@
             <div id="parts"></div>
           </section>
           <section class="panel" data-tab="money" aria-labelledby="h-money">
-            <h2 class="ps-sr-only" id="h-money">Money</h2>
+            <h2 class="ps-sr-only" id="h-money">Company</h2>
             <div class="halves">
-              <div>
-              <div id="view"></div>
-              <figure class="sea" id="sea">
-                <svg viewBox="0 0 300 110" preserveAspectRatio="none" aria-hidden="true"><path id="sea-water" /><path id="sea-under" /><path id="sea-line" /><path id="sea-top" /></svg>
-                <span class="boat" id="boat"></span>
-                <figcaption id="depth"></figcaption>
-              </figure>
+              <div class="health">
+                <div class="chart" id="worth-card">
+                  <div id="view"></div>
+                  <figure class="sea" id="sea">
+                    <svg viewBox="0 0 300 110" preserveAspectRatio="none" aria-hidden="true"><path id="sea-water" /><path id="sea-under" /><path id="sea-line" /><path id="sea-top" /></svg>
+                    <span class="boat" id="boat"></span>
+                    <figcaption id="depth"></figcaption>
+                  </figure>
+                </div>
+                <div class="chart" id="flow">
+                  <p class="cap"><b>Each month</b><span id="flow-net"></span></p>
+                  <div class="hbar" id="flow-in"><i class="k-in"></i><i class="k-soon"></i></div>
+                  <div class="hbar" id="flow-out"><i class="k-run"></i><i class="k-owe"></i><i class="k-late"></i></div>
+                  <ul class="keys" id="flow-keys"></ul>
+                </div>
+                <div class="chart" id="debts">
+                  <p class="cap"><b id="debt-name">Debt</b><span id="debt-word"></span></p>
+                  <div class="against" id="against"></div>
+                  <p class="ps-hint" id="terms"></p>
+                  <button type="button" class="ps-btn--block" id="repay"></button>
+                </div>
               </div>
-              <div>
-              <dl class="bills" id="bills"></dl>
-              <button type="button" class="ps-btn--block" id="repay"></button>
-              <p class="ps-hint" id="terms"></p>
+              <div class="coming">
+                <div class="chart" id="when">
+                  <p class="cap"><b>What’s coming</b><span id="when-end"></span></p>
+                  <div class="gantt" id="gantt"><div class="ticks" id="ticks" aria-hidden="true"></div><i class="now"><b>Now</b></i><h3 id="g-build-h">Being built</h3><div id="g-build"></div><h3 id="g-due-h">Promised to customers</h3><div id="g-due"></div></div>
+                  <p class="ps-hint" id="when-more"></p>
+                </div>
               </div>
             </div>
           </section>
@@ -144,20 +161,23 @@
             <div class="halves">
               <div>
               <div id="owners">
-                <h3 class="sub">Investors</h3>
+                <p class="cap"><b id="own-name"></b><span>25% is the least you can keep</span></p>
+                <div class="hbar" id="own"><i class="k-in"></i><i class="k-run"></i><em></em></div>
+                <h3 class="sub" id="owners-name">Investors</h3>
                 <div class="desk" id="bankers"></div>
                 <div id="slice"></div>
-                <button type="button" class="ps-btn--block do" id="woo"><b>Pitch investors</b><span id="woo-what"></span></button>
+                <button type="button" class="ps-btn--block do" id="woo"><b id="woo-name">Pitch investors</b><span id="woo-what"></span></button>
                 <div class="desk" id="deals"></div>
               </div>
               </div>
               <div>
               <div class="name" id="stock" hidden>
                 <p><b>Stock</b><span id="stock-price"></span></p>
+                <svg class="spark" viewBox="0 0 300 50" preserveAspectRatio="none" aria-hidden="true"><path id="stock-line" /></svg>
                 <i class="scale" id="stock-scale"><i></i></i>
                 <p class="ps-hint" id="stock-what"></p>
                 <p class="ps-hint" id="stock-next"></p>
-                <button type="button" class="ps-btn--block" id="buyback"></button>
+                <button type="button" class="ps-btn--block do" id="buyback"><b>Buy back 5% of shares</b><span id="buyback-what"></span></button>
               </div>
               </div>
             </div>
@@ -198,9 +218,9 @@
           <h2>Go public?</h2>
           <p id="float-what"></p>
           <ul>
-            <li>Everyone gets an opinion of you, as a stock price.</li>
+            <li>Private investors are done with you. To raise more, you issue new shares, and the price dips.</li>
             <li>Every three months they check how much your sales grew. Beat what they expect and the stock goes up. Fall short, or miss a big date, and it drops.</li>
-            <li>When it’s high, lenders offer more. When it’s low they offer less, but you can buy shares back cheaply.</li>
+            <li>When it’s high, lenders offer more. When it’s low they offer less, but once a year you can buy shares back, and that lifts it.</li>
           </ul>
           <p>There’s no going back.</p>
           <div class="ps-row"><button type="button" class="ps-btn--primary" id="float-go">Ring the bell</button><button type="button" id="float-no">Not yet</button></div>
@@ -234,8 +254,8 @@
     </main>
     <script src="https://cdn.jsdelivr.net/npm/playset@^1.3/playset.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/playset@^1.3/plugins/utils/playset-utils.js"></script>
-    <script src="catalog.js?v=60d12c0c"></script>
-    <script src="company.js?v=331d62ab"></script>
-    <script src="app.js?v=3d514d97"></script>
+    <script src="catalog.js?v=2b28d3fa"></script>
+    <script src="company.js?v=7e21bc12"></script>
+    <script src="app.js?v=9f578454"></script>
   </body>
 </html>

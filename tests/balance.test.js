@@ -14,8 +14,9 @@ section("a steady founder", () => {
       if (![x.cash, x.debt, x.rep, x.stake, x.now.profit].every(Number.isFinite) || x.cash < -1e-6 || x.debt < 0 || Object.values(x.own).some((n) => n < 0)) sum = false;
     });
     check(`game ${seed}: the numbers stay sound`, sum);
-    check(`game ${seed}: ten billion comes within three years`, ten < 36, ten);
+    check(`game ${seed}: ten billion comes within three and a half years`, ten < 42, ten);
     check(`game ${seed}: and a trillion takes four and a half more, or longer`, s.goals.trillion - ten > 54, [ten, s.goals.trillion]);
+    check(`game ${seed}: it doesn't run itself until past halfway`, s.goals.hands > 0.5 * s.goals.trillion, s.goals.hands);
     return s;
   });
   check("nobody is fired", all.every((s) => !s.over));

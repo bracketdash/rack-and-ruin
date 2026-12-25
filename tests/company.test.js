@@ -92,28 +92,84 @@ section("owning the company", () => {
   eq("too small to go public", R.canList(R.found(1)), false);
   s.cash = 2e4;
   const got = R.listing(s);
-  check("a lot of cash at once", got > 0.2 * R.worth(s), got);
+  check("a lot of cash at once", got > 0.15 * R.worth(s), got);
+  R.plan(s, "raise", 0.1);
+  s.deals.push({ id: 999, name: "Somebody", share: 0.1, pay: 1e3 });
   R.list(s);
-  near("for a fifth", s.stake, 0.64);
-  near("at $20 a share", R.share(s), 20);
+  near("for 15%", s.stake, 0.8 * 0.85);
+  near("sold at $20 a share, and up a tenth on the day", R.share(s), 22);
   eq("only once", R.canList(s), false);
+  eq("private deals are off", [s.deals.length, s.todo.some((x) => x.what === "raise"), R.canDo(s, "raise", 0.1)], [0, false, false]);
   const at = (mood) => { s.pub.mood = mood; return [R.limit(s), R.backCost(s), R.worth(s)]; };
   const [low, fair, high] = [0.6, 1, 1.4].map(at);
   check("a high stock: easier to borrow, dearer to buy back", high[0] > fair[0] && high[1] > fair[1]);
   check("a low one: the other way around", low[0] < fair[0] && low[1] < fair[1]);
   near("and by just as much", high[0] - fair[0], fair[0] - low[0]);
   at(1);
-  const price = R.share(s);
-  eq("buy some back", R.buyBack(s), true);
-  near("your share grows", s.stake, 0.64 / 0.95);
-  check("and the price holds up", R.share(s) > price * 0.98, [price, R.share(s)]);
-  for (let i = 0; i < 20; i++) R.buyBack(s);
-  check("but you never own more than you started with", s.stake <= 0.8 && s.stake > 0.75, s.stake);
+  eq("no new shares or buybacks straight away", [R.canIssue(s, 0.1), R.canBuyBack(s)], [false, false]);
+  const copy = (mood) => { const x = JSON.parse(JSON.stringify(s)); Object.assign(x.pub, { mood, sell: 0, back: 0 }); return x; };
+  for (const mood of [0.45, 0.6, 1, 1.4, 2]) {
+    const x = copy(mood);
+    const was = { price: R.share(x), stake: x.stake, shares: x.pub.shares, cash: x.cash, back: R.backing(x), cost: R.backCost(x) };
+    check(`at a mood of ${mood}, buy some back`, R.buyBack(x));
+    near("your part grows", x.stake, was.stake / 0.95);
+    near("there are fewer shares", x.pub.shares, was.shares * 0.95);
+    near("it costs what they're worth", was.cash - x.cash + x.debt, was.cost);
+    check("and the price goes up, as promised", Math.abs(R.share(x) / was.price - 1 - was.back.lift) < 1e-6 && was.back.lift >= 0.03, [was.price, R.share(x), was.back.lift]);
+    eq("but not again this year", R.buyBack(x), false);
+    for (const more of R.SLICES) {
+      const y = copy(mood);
+      const [price, shares, stake, cash, plan] = [R.share(y), y.pub.shares, y.stake, y.cash, R.issuing(y, more)];
+      check(`or issue ${more * 100}% more`, R.issue(y, more));
+      near("there are more shares", y.pub.shares, shares * (1 + more));
+      near("your part shrinks", y.stake, stake / (1 + more));
+      check("cash comes in, a little under the price", y.cash > cash && Math.abs((y.cash - cash) / (price * shares * more) - 0.96) < 0.01, y.cash - cash);
+      check("and the price goes down, as promised", Math.abs(R.share(y) / price - 1 + plan.dip) < 1e-6, [price, R.share(y), plan.dip]);
+      eq("but not twice in half a year", R.issue(y, more), false);
+    }
+  }
+  const dear = copy(1);
+  dear.pub.shares /= 1000;
+  dear.pub.next = dear.t;
+  const value = R.worth(dear);
+  R.step(dear, 0.001);
+  check("a share that costs thousands is split", R.share(dear) < 500 && R.share(dear) >= 45, R.share(dear));
+  check("which leaves the company worth about the same", Math.abs(R.worth(dear) / value - 1) < 0.3, [value, R.worth(dear)]);
+  const thrice = copy(1);
+  thrice.cash = 1e6;
+  for (let k = 0; k < 20; k++) { thrice.pub.back = 0; R.buyBack(thrice); }
+  check("you never own more than you started with", thrice.stake <= 0.8 && thrice.stake > 0.75, thrice.stake);
+  const thin = copy(1);
+  for (let k = 0; k < 20; k++) { thin.pub.sell = 0; R.issue(thin, 0.2); }
+  check("or issue yourself out of the job", thin.stake >= R.KEEP, thin.stake);
+  const old = copy(1);
+  delete old.pub.sell; delete old.pub.back;
+  old.deals = [{ id: 1, name: "Somebody", share: 0.1, pay: 5 }];
+  R.wake(old);
+  eq("an older game that's public drops its private deals", [old.deals.length, R.canIssue(old, 0.05)], [0, true]);
   const after = (sales) => { const x = JSON.parse(JSON.stringify(s)); Object.assign(x.pub, { mood: 1, hope: 0.2, sales, next: x.t }); R.step(x, 0.001); return x.pub.mood; };
   check("beat what they expect and it rises", after(s.now.sales / 1.5) > 1.05, after(s.now.sales / 1.5));
   check("fall short and it drops", after(s.now.sales * 1.1) < 0.95, after(s.now.sales * 1.1));
 });
 
+
+section("what's coming", () => {
+  const s = rich(0);
+  Object.assign(s.own, { campus: 0, gpuBuy: 9, cpuBuy: 9, ramSpot: 9 });
+  const soon = contract(s, { name: "Soon", mw: 2, price: 2, due: 5, months: 24 });
+  const later = contract(s, { name: "Later", mw: 2, price: 1, due: 20, months: 24 });
+  pass(s, 0.05);
+  const by = (c) => R.forecast(s).find((x) => x.c === c);
+  eq("nothing on order: no date, and what's missing", [by(soon).ready, by(soon).lacks], [null, ["space"]]);
+  s.orders.push({ id: 900, opt: "campus", n: 2, left: 7, total: 10, chased: 0 });
+  eq("the first site goes to whoever pays best", [by(soon).ready, by(later).ready], [7, null]);
+  s.orders.push({ id: 901, opt: "campus", n: 2, left: 12, total: 18, chased: 0 });
+  eq("the second to the other", by(later).ready, 12);
+  near("what they'll add when they're running", R.waitingSales(s), 6);
+  pass(s, 7.05);
+  check("and it comes true", soon.served > 0.995 && later.served < 0.995, [soon.served, later.served]);
+  eq("a contract that's running isn't listed", R.forecast(s).map((x) => x.c.name), ["Later"]);
+});
 
 section("serving", () => {
   const s = rich(2);

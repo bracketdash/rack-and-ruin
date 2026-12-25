@@ -116,6 +116,7 @@
     s.lead ??= 0; // how close the sales teams are to their next offer
     s.era ??= era(s.t);
     s.asks ??= 0; // how often you've asked lately
+    if (s.pub) { goPublic(s); s.pub.sell ??= s.t; s.pub.back ??= s.t; }
     return s;
   }
 
@@ -130,7 +131,7 @@
   let helping = false; // what your people do for you teaches you nothing
   const use = (s, what) => { if (s.soft && !helping) s.used[what] = (s.used[what] ?? 0) + 1; };
   /** The parts of the game they haven't got to know yet. */
-  const lessons = (s) => (s.soft === 1 ? Object.keys(LESSONS).filter((id) => (s.used[id] ?? 0) < LESSONS[id]) : []);
+  const lessons = (s) => (s.soft === 1 ? Object.keys(LESSONS).filter((id) => (s.used[id] ?? 0) < LESSONS[id] && !(id === "raise" && s.pub)) : []);
   function harden(s, dt) {
     if (!s.soft) return;
     if (s.soft === 1) { if (lessons(s).length && s.best < OUTGROWN) return; say(s, "grown", {}); }
@@ -235,17 +236,21 @@
     return n;
   }
 
-  /* ---------- owning ---------- */
+  /* ---------- owning ----------
+     While it's private, you pitch investors, one at a time. Once it's public there are no more private deals: money
+     from owners means issuing new shares, and the price takes a dip. Buying shares back does the opposite. */
 
   const TABLE = 3; // offers from investors you can hold at once
   const KEEP = 0.25; // you can't sell yourself out of the job
   const SLICES = [0.05, 0.1, 0.2]; // how much of the company you can offer
+  /** What a slice is worth to someone putting money in: their cash becomes part of the company they own a slice of. */
+  const fair = (s, share) => (share / (1 - share)) * worth(s);
   function newDeal(s, share) {
     const list = INVESTORS[worth(s) >= 1e3 ? 1 : 0].filter((n) => !s.deals.some((d) => d.name === n));
     const going = (0.88 + random(s) * 0.36 - 0.5 * share) * favor(s); // against today's value: big slices go for less
-    return { id: s.next++, name: list[Math.floor(random(s) * list.length)], share, pay: +(share * worth(s) * going).toPrecision(2) };
+    return { id: s.next++, name: list[Math.floor(random(s) * list.length)], share, pay: +(fair(s, share) * going).toPrecision(2) };
   }
-  const canTake = (s, d) => !s.over && s.stake * (1 - d.share) >= KEEP;
+  const canTake = (s, d) => !s.over && !s.pub && s.stake * (1 - d.share) >= KEEP;
   /** Take an investor's money for a slice of the company. */
   function take(s, id) {
     const d = s.deals.find((x) => x.id === id);
@@ -253,34 +258,37 @@
     s.deals = s.deals.filter((x) => x !== d);
     s.stake *= 1 - d.share;
     s.cash += d.pay;
-    if (s.pub) { s.pub.shares /= 1 - d.share; stir(s, 1 - d.share / 2); } // more shares about, so each is worth less
     say(s, "deal", { name: d.name, share: d.share, n: d.pay });
     return true;
   }
   function decline(s, id) { s.deals = s.deals.filter((d) => d.id !== id); }
 
-  /* Going public happens once: a fifth of the company, for more than it's worth. */
-  const FLOAT = 0.2;
+  /* Going public happens once. */
+  const FLOAT = 0.15; // how much of the company is sold that day
   const PUBLIC = 1e4; // worth this many million, the bankers call
   const canList = (s) => !s.over && !s.pub && basis(s) >= PUBLIC && s.stake * (1 - FLOAT) >= KEEP;
-  const listing = (s) => +(FLOAT * basis(s) * 1.25).toPrecision(2);
+  const listing = (s) => +fair(s, FLOAT).toPrecision(2);
   function list(s) {
     if (!canList(s)) return false;
     const pay = listing(s);
     s.stake *= 1 - FLOAT;
     s.cash += pay;
-    s.pub = { t: s.t, mood: 1.1, hope: 0.25, sales: s.now.sales, next: s.t + 3, was: 1.1 };
-    s.pub.shares = worth(s) / 20; // so it opens at $20
+    // Sold at $20 a share, and up a tenth on the day. New shares and buybacks have to wait a while.
+    s.pub = { t: s.t, shares: basis(s) / 20, mood: 1.1, hope: 0.25, sales: s.now.sales, next: s.t + 3, was: 1.1, sell: s.t + SELL_GAP, back: s.t + BACK_GAP };
+    goPublic(s);
     s.pub.open = 20;
     s.goals.bell ??= s.t;
     say(s, "listed", { n: pay });
     return true;
   }
+  /** Nobody pitches investors for a public company, so what was going on stops. */
+  function goPublic(s) { s.deals = []; s.todo = s.todo.filter((x) => x.what !== "raise"); }
   /** What the market thinks of the company, against what it's worth: 1 is fair. */
-  function stir(s, by) { if (s.pub) s.pub.mood = clamp(s.pub.mood * by, 0.45, 2); }
+  function stir(s, by) { if (s.pub) s.pub.mood = clamp(s.pub.mood * by, 0.45, Math.max(2, s.pub.mood)); }
   const share = (s) => worth(s) / s.pub.shares;
   const growth = (s) => s.now.sales / Math.max(1, s.pub.sales) - 1;
   /** Every three months: did sales grow as much as people expected? */
+  const SPLIT = 500; // dollars a share
   const HOPE = 0.65; // they expect most of what you've been doing lately
   function results(s) {
     const p = s.pub;
@@ -290,21 +298,80 @@
     say(s, "results", { grew, hope: p.hope, move });
     p.hope = clamp(HOPE * (0.5 * (p.hope / HOPE) + 0.5 * grew), 0, 0.5);
     p.sales = s.now.sales;
+    // A share that's got too dear for most people is cut into ten. Nobody's any richer.
+    let cut = 1;
+    while (share(s) >= SPLIT) { p.shares *= 10; cut *= 10; }
+    if (cut > 1) p.past = p.past?.map((x) => x / cut);
+    if (cut > 1) say(s, "split", { cut });
     p.open = share(s);
     p.next = s.t + 3;
   }
-  /** Buying back shares: there are fewer of them, so your part of the company grows. */
+  /** Make the stock's price what it should be after the number of shares, or the cash, has changed. */
+  function settle(s, price) { s.pub.mood = clamp((price * s.pub.shares) / basis(s), 0.3, 2.3); }
+  /** Issuing new shares: `more` is how many, against those there are. They go for a little under the price, and more
+      about means each is worth less. Not twice in half a year. */
+  const SELL_GAP = 6;
+  const issuing = (s, more) => ({ n: s.pub.shares * more, pay: +(0.96 * more * worth(s)).toPrecision(3), stake: s.stake / (1 + more), dip: 0.02 + 0.3 * more });
+  const canIssue = (s, more) => !s.over && !!s.pub && s.t >= s.pub.sell && SLICES.includes(more) && s.stake / (1 + more) >= KEEP;
+  function issue(s, more) {
+    if (!canIssue(s, more)) return false;
+    const x = issuing(s, more);
+    const price = share(s);
+    s.cash += x.pay;
+    s.stake = x.stake;
+    s.pub.shares += x.n;
+    settle(s, price * (1 - x.dip));
+    s.pub.sell = s.t + SELL_GAP;
+    use(s, "raise");
+    say(s, "issued", { n: x.pay });
+    return true;
+  }
+  /** Buying shares back: fewer of them, so your part grows and each is worth more. It says you think they're cheap,
+      and people believe it most when they are. Once a year at most. */
+  const BACK_GAP = 12;
   const BACK = 0.05;
   const MOST = 0.8;
   const backCost = (s) => BACK * worth(s);
-  const canBuyBack = (s) => !s.over && !!s.pub && s.stake / (1 - BACK) <= MOST && backCost(s) <= room(s);
+  const backing = (s) => ({ pay: backCost(s), stake: s.stake / (1 - BACK), lift: clamp(0.18 - 0.1 * s.pub.mood, 0.03, 0.12) });
+  const canBuyBack = (s) => !s.over && !!s.pub && s.t >= s.pub.back && s.stake / (1 - BACK) <= MOST && backCost(s) <= room(s);
   function buyBack(s) {
     if (!canBuyBack(s)) return false;
-    spend(s, backCost(s));
-    s.stake /= 1 - BACK;
+    const x = backing(s);
+    const price = share(s);
+    spend(s, x.pay);
+    s.stake = x.stake;
     s.pub.shares *= 1 - BACK;
+    settle(s, price * (1 + x.lift));
+    s.pub.back = s.t + BACK_GAP;
+    say(s, "bought", { n: x.pay });
     return true;
   }
+
+  /** Who gets served first: late contracts, then the best paid. */
+  const queue = (s) => s.books.slice().sort((a, b) => (b.due <= s.t) - (a.due <= s.t) || b.price - a.price);
+  /**
+   * When each contract that's still being built will be ready, going by what's on order: [{ c, ready, lacks }].
+   * `ready` is months from now, or null when something it needs hasn't been ordered, and `lacks` says what.
+   */
+  function forecast(s) {
+    const line = queue(s);
+    const out = line.filter((c) => c.served < 0.995).map((c) => ({ c, ready: null, lacks: [] }));
+    if (!out.length) return out;
+    for (const wait of [...new Set([0, ...s.orders.map((o) => Math.max(0, o.left))])].sort((a, b) => a - b)) {
+      const left = Object.fromEntries(PART_IDS.map((p) => [p, have(s, p) + s.orders.reduce((n, o) => n + (OPTIONS[o.opt].part === p && o.left <= wait ? o.n : 0), 0)]));
+      for (const c of line) {
+        const need = (p) => c.mw * uses(s, p, JOBS[c.job]);
+        const f = out.find((x) => x.c === c);
+        const lacks = PART_IDS.filter((p) => left[p] < need(p) * 0.995);
+        if (f && f.ready === null) { f.lacks = lacks; if (!lacks.length) f.ready = wait; }
+        const part = Math.max(0, Math.min(1, ...PART_IDS.map((p) => left[p] / need(p))));
+        for (const p of PART_IDS) left[p] -= part * need(p);
+      }
+    }
+    return out;
+  }
+  /** What everything signed but not running yet will add to a month's sales. */
+  const waitingSales = (s) => s.books.reduce((n, c) => n + (1 - c.served) * c.mw * c.price, 0);
 
   /** What's coming in and going out each month, as things are now. Works out who gets served, too. */
   function flows(s) {
@@ -322,8 +389,7 @@
       live += f;
       return f;
     };
-    // Late contracts first, then the best paid.
-    for (const c of s.books.slice().sort((a, b) => (b.due <= s.t) - (a.due <= s.t) || b.price - a.price)) {
+    for (const c of queue(s)) {
       const n = serve(JOBS[c.job], c.mw);
       c.served = c.mw - n < 1e-6 ? 1 : n / c.mw;
       sales += n * c.price;
@@ -411,7 +477,7 @@
     if (s.over || s.todo.length >= PLANS) return false;
     if (what === "pitch") return !!JOBS[on] && roomy(s);
     if (what === "giant") return !!JOBS[on] && (s.best ?? 0) >= GIANT && s.t >= (s.nextBig ?? 0) && !planned(s, "giant");
-    if (what === "raise") return SLICES.includes(on) && s.deals.length < TABLE && s.stake * (1 - on) >= KEEP && !planned(s, "raise");
+    if (what === "raise") return !s.pub && SLICES.includes(on) && s.deals.length < TABLE && s.stake * (1 - on) >= KEEP && !planned(s, "raise");
     if (planned(s, what, on)) return false;
     if (what === "hurry") return s.orders.some((o) => o.id === on && canChase(o));
     return false;
@@ -771,6 +837,7 @@
     const need = -s.cash + 8 * Math.max(0, -s.now.profit) + 5;
     const n = Math.max(need, worth(s) * s.stake * 0.3);
     s.stake *= 0.75;
+    if (s.pub) s.pub.shares /= 0.75; // theirs are new ones
     s.cash += n;
     s.rescues++;
     s.rescued = n;
@@ -783,6 +850,7 @@
     s.good = profit > 0 ? s.good + 1 : 0;
     s.past.push([+s.cash.toPrecision(5), +s.debt.toPrecision(5), +profit.toPrecision(4), +s.now.live.toPrecision(4), +worth(s).toPrecision(4)]);
     stir(s, 0.95 + random(s) * 0.1); // some months it just moves
+    if (s.pub) s.pub.past = [...(s.pub.past ?? []), +share(s).toPrecision(4)].slice(-60);
     s.month = { in: 0, out: 0 };
   }
   function goals(s) {
@@ -828,5 +896,5 @@
     return `${n >= 10 || Number.isInteger(+n.toFixed(1)) ? Math.round(n) : n.toFixed(1)} MW`;
   }
 
-  return { PART_IDS, DESK, FIRED, LATE, priceUp, standing, favor, deal, renameCost, rename, budget, rate, dear, going, demand, market, found, hourly, era, pull, caller, lessons, LESSONS, on, covered, suits, building, afford, credit, roomy, OUTGROWN, step, flows, lender, running, uses, have, coming, needed, short, costOf, runOf, waitOf, open, backlog, limit, room, worth, fortune, wake, trust, basis, TABLE, KEEP, FLOAT, SLICES, TASKS, PLANS, GIANT, takes, chance, canDo, plan, planned, drop, bigOffer, put, canTake, take, decline, canList, listing, list, share, growth, backCost, BACK, MOST, canBuyBack, buyBack, borrow, repay, newOffer, sign, pass, most, wise, order, shopping, orderAll, ahead, handBack, spareLease, canChase, finds, sooner, hireCost, hire, ready, upgrade, happen, answer, pick, closeMonth, date, money, mw, nice, kit };
+  return { PART_IDS, DESK, FIRED, LATE, priceUp, standing, favor, deal, renameCost, rename, budget, rate, dear, going, demand, market, found, hourly, era, pull, caller, lessons, LESSONS, on, covered, suits, building, afford, credit, roomy, OUTGROWN, step, flows, lender, running, uses, have, coming, needed, short, costOf, runOf, waitOf, open, backlog, limit, room, worth, fortune, wake, trust, basis, TABLE, KEEP, FLOAT, SLICES, TASKS, PLANS, GIANT, takes, chance, canDo, plan, planned, drop, bigOffer, put, canTake, take, decline, canList, listing, list, share, growth, fair, forecast, waitingSales, SELL_GAP, BACK_GAP, issuing, canIssue, issue, backCost, BACK, MOST, backing, canBuyBack, buyBack, borrow, repay, newOffer, sign, pass, most, wise, order, shopping, orderAll, ahead, handBack, spareLease, canChase, finds, sooner, hireCost, hire, ready, upgrade, happen, answer, pick, closeMonth, date, money, mw, nice, kit };
 });
