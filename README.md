@@ -36,7 +36,7 @@ Worry is meant to come from wondering whether you chose well, never from a clock
 
 The gentle start is one number, `soft`, that goes from 1 to 0. At 1, parts cost half as much, idle ones cost nothing to run, and nobody lends, so there's no debt to be alarmed by. `LESSONS` in `company.js` says what someone has to have tried, and how often, before it starts to fall. Outgrowing it works too.
 
-The page is the same five panels on every screen, one at a time: Sell, Build, Money, Shares and Grow. A wide one only gives them more room.
+There are five panels: Sell, Build, Company, Shares and Grow. A phone shows one at a time. A wide screen keeps Company beside whichever other one is open.
 
 Reputation runs from 0 to 100, and 50 makes no difference. Every effect is a straight line through that point, so a good name helps exactly as much as a bad one hurts. Each promise counts once, by its size, being late keeps costing, and it all fades slowly back to 50.
 
