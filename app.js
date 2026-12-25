@@ -763,14 +763,31 @@
   ];
   let tip = null;
   let quiet = 0; // when the next tip may come, so they don't arrive in a pile
+  let met = false; // has this tip been beside its thing, in sight?
+  let looked = false; // has "Show me" been tapped? It only needs to be once
+  /**
+   * What a tip is about, or null when it isn't on the page: the offer's been signed, or it isn't time for it yet.
+   * It may be under another tab, so that tab's being closed doesn't count.
+   */
+  function thing(t) {
+    const out = (el) => getComputedStyle(el).display === "none";
+    if (t.tab && t.tab !== app.tab && $("tabs").checkVisibility() && out(tabOf(t))) return null;
+    return [...document.querySelectorAll(t.at)].find((el) => {
+      for (let e = el; e && e.id !== "game" && !e.matches(".panel"); e = e.parentElement) if (out(e)) return false;
+      return true;
+    }) ?? null;
+  }
+  const tabOf = (t) => $("tabs").children[Object.keys(TAB).indexOf(t.tab)];
   function renderTip() {
     const s = S();
     // A game from before there were tips already knows most of this.
     app.tips ??= Object.fromEntries(TIPS.filter((t) => s.t > 1 && !["ahead", "big", "rep", "rename", "score", "owners", "float", "buyback", "time", "haggle", "giant", "grown", "debt", "covered", "came", "first"].includes(t.id) && t.when(s)).map((t) => [t.id, 1]));
     if (tip?.past?.(s)) read();
+    // Its thing has gone. If they never saw the two together, it can come back with the next one.
+    if (tip && !thing(tip)) { if (met) read(); else { tip = null; quiet = performance.now() + 1500; } }
     const busy = s.over || shown !== "" || !app.set.tips;
-    const next = busy ? null : tip ?? (performance.now() < quiet ? null : TIPS.find((t) => !app.tips[t.id] && t.when(s) && !t.past?.(s)) ?? null);
-    if (next && next !== tip) say(`${next.name}. ${next.text}`);
+    const next = busy ? null : tip ?? (performance.now() < quiet ? null : TIPS.find((t) => !app.tips[t.id] && t.when(s) && !t.past?.(s) && thing(t)) ?? null);
+    if (next && next !== tip) { met = looked = false; say(`${next.name}. ${next.text}`); }
     if (busy) tip = null;
     else tip = next;
     const el = $("tip");
@@ -781,12 +798,13 @@
       set($("tip-text"), tip.text);
     }
     // Point at the thing itself, or at the tab it's under.
-    const target = !tip ? null : elsewhere() ? $("tabs").children[Object.keys(TAB).indexOf(tip.tab)] : document.querySelector(tip.at);
+    const target = !tip ? null : elsewhere() ? tabOf(tip) : thing(tip);
     for (const x of document.querySelectorAll(".is-new")) if (x !== target) x.classList.remove("is-new");
     if (target) cls(target, "is-new", true);
     if (tip) {
       const seen = place(el, target);
-      set($("tip-ok"), elsewhere() || !seen ? "Show me" : "Got it");
+      if (seen && !elsewhere()) met = true;
+      set($("tip-ok"), elsewhere() || (!seen && !looked) ? "Show me" : "Got it");
     }
   }
   const elsewhere = () => tip.tab && tip.tab !== app.tab && $("tabs").checkVisibility();
@@ -827,8 +845,9 @@
   $("tip-ok").addEventListener("click", () => {
     if (!tip) return;
     if ($("tip-ok").textContent === "Show me") {
+      looked = true;
       if (elsewhere()) go(tip.tab);
-      document.querySelector(tip.at)?.scrollIntoView({ block: "center" });
+      if (tip) thing(tip)?.scrollIntoView({ block: "center" });
       renderTip();
     } else { read(); render(); }
   });
